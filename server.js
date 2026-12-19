@@ -4,8 +4,8 @@ const path = require('path');
 const app = express();
 app.use(express.json({ limit: '15mb' }));
 
-// دالة fetch مع مهلة زمنية عشان ما يعلق السيرفر أبداً
-async function fetchWithTimeout(url, options, timeoutMs = 12000) {
+// دالة fetch مع مهلة زمنية مناسبة (30 ثانية) لمنع خطأ This operation was aborted
+async function fetchWithTimeout(url, options, timeoutMs = 30000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -43,7 +43,7 @@ async function callGroq(message, systemPrompt, history = []) {
       temperature: 0.7,
       max_tokens: 1500
     })
-  }, 10000);
+  }, 25000);
 
   if (!res.ok) {
     const err = await res.text();
@@ -61,7 +61,7 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY غير مضاف');
 
-  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   const userParts = [];
@@ -100,7 +100,7 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
       },
       contents
     })
-  }, 15000);
+  }, 30000);
 
   if (!res.ok) {
     const err = await res.text();
