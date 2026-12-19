@@ -25,3 +25,10 @@
     #toast {
       position: fixed; top: 18px; left: 50%; transform: translateX(-50%) translateY(-100px);
       background: var(--bg-card); border: 1px solid var(--accent); color: var(--text-main);
+      padding: 10px 20px; border-radius: 12px; font-size: 14px; font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4); z-index: 9999; transition: transform 0.3s ease;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* Auth Screen */
+    #authScreen { flex: 1; display: flex; align-items: center; justify-content: center;
