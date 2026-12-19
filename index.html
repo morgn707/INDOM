@@ -45,10 +45,17 @@
     .auth-tab.active { background: var(--accent); color: #fff; }
     .form-group { margin-bottom: 14px; }
     .form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
-    .form-group input, .form-group textarea {
+    .form-group input, .form-group textarea, .form-group select {
       width: 100%; background: var(--bg-input); border: 1px solid var(--border);
       color: var(--text-main); padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none;
     }
+    .form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-color: var(--accent); }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg-input); border: 1px solid var(--border);
+      padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; font-size: 13px;
+    }
+    .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
     .btn {
       width: 100%; background: var(--accent); color: #fff; border: none;
       padding: 12px; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
@@ -175,15 +182,8 @@
       display: flex; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s;
     }
     #sendBtn:hover { background: var(--accent-hover); }
-    /* زر الإيقاف الرايق بدون أحمر */
-    #sendBtn.stop-mode {
-      background: #3d3659;
-      border: 1px solid #594f80;
-    }
-    #sendBtn.stop-mode:hover {
-      background: #4b436e;
-      border-color: var(--accent);
-    }
+    #sendBtn.stop-mode { background: #3d3659; border: 1px solid #594f80; }
+    #sendBtn.stop-mode:hover { background: #4b436e; border-color: var(--accent); }
 
     /* Modal */
     .modal-overlay {
@@ -191,13 +191,14 @@
     }
     .modal {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;
-      width: 100%; max-width: 520px; max-height: 85vh; overflow-y: auto; padding: 20px;
+      width: 100%; max-width: 540px; max-height: 85vh; overflow-y: auto; padding: 20px;
     }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
     .modal-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
     .modal-tab { padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--bg-main); color: var(--text-muted); border: 1px solid var(--border); }
     .modal-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
     .close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
+    .section-divider { font-size: 12px; color: var(--accent); font-weight: 700; margin: 16px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
   </style>
 </head>
 <body>
@@ -207,7 +208,7 @@
   <!-- Auth Screen -->
   <div id="authScreen">
     <div class="auth-card">
-      <div class="brand-title">ind<span>om</span></div>
+      <div class="brand-title" id="uiAuthBrand">indom</div>
       <p class="auth-subtitle" id="uiAuthSubtitle">سجّل دخولك للوصول إلى منصة الذكاء الاصطناعي</p>
 
       <div class="auth-tabs">
@@ -237,7 +238,7 @@
   <div id="appScreen" class="hidden">
     <header>
       <div class="header-brand">
-        <span>indom</span>
+        <span id="uiHeaderBrand">indom</span>
         <span class="badge" id="userRoleBadge">Member</span>
       </div>
       <div class="header-actions">
@@ -247,13 +248,12 @@
       </div>
     </header>
 
-    <!-- Engine Selector with Custom SVG Icons -->
     <div class="engine-bar">
       <div class="engine-pill active" data-engine="auto" onclick="selectEngine('auto', this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
         </svg>
-        <span>indom Turbo (تلقائي)</span>
+        <span id="uiAutoLabel">تلقائي</span>
       </div>
       <div class="engine-pill" data-engine="groq" onclick="selectEngine('groq', this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -274,8 +274,8 @@
 
     <div id="chatArea">
       <div class="welcome-box" id="welcomeBox">
-        <h2>أهلاً بك في indom</h2>
-        <p>اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
+        <h2 id="uiWelcomeTitle">أهلاً بك</h2>
+        <p id="uiWelcomeDesc">اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
         <div class="suggestions" id="suggestionsGrid"></div>
       </div>
     </div>
@@ -349,6 +349,32 @@
       </div>
 
       <div id="tabDev" class="hidden">
+        <div class="section-divider">الهوية والعرض</div>
+        <div class="form-group"><label>اسم المنصة (الهيدر وشاشة الدخول)</label><input type="text" id="cfgBrandName" /></div>
+        <div class="form-group"><label>عنوان الترحيب داخل المحادثة</label><input type="text" id="cfgWelcomeTitle" /></div>
+        <div class="form-group"><label>وصف الترحيب داخل المحادثة</label><input type="text" id="cfgWelcomeDesc" /></div>
+        <div class="form-group"><label>نص خانة الكتابة (Placeholder)</label><input type="text" id="cfgChatPh" /></div>
+
+        <div class="section-divider">الأداء والردود</div>
+        <div class="form-group">
+          <label>سرعة الكتابة التدريجية</label>
+          <select id="cfgTypingSpeed">
+            <option value="instant">فوري (بدون كتابة تدريجية)</option>
+            <option value="ultra">فائق السرعة (موصى به)</option>
+            <option value="fast">سريع</option>
+            <option value="normal">عادي</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <span>إظهار اسم المحرك فوق الرد (Groq / Gemini)</span>
+          <input type="checkbox" id="cfgShowEngineTag" />
+        </div>
+        <div class="toggle-row">
+          <span>إظهار أزرار النسخ وتحميل الملف تحت الرد</span>
+          <input type="checkbox" id="cfgShowActions" />
+        </div>
+
+        <div class="section-divider">شاشة الدخول والذكاء الاصطناعي</div>
         <div class="form-group"><label>عنوان شاشة الدخول</label><input type="text" id="cfgSubtitle" /></div>
         <div class="form-group"><label>نص خانة اسم المستخدم</label><input type="text" id="cfgUserPh" /></div>
         <div class="form-group"><label>نص خانة كلمة المرور</label><input type="text" id="cfgPassPh" /></div>
@@ -368,6 +394,13 @@
     function sDel(k) { try { localStorage.removeItem(k); } catch { delete memStore[k]; } }
 
     const DEFAULT_CONFIG = {
+      brandName: 'indom',
+      welcomeTitle: 'أهلاً بك في indom',
+      welcomeDesc: 'اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة',
+      chatPh: 'اكتب رسالتك هنا...',
+      typingSpeed: 'ultra',
+      showEngineTag: false,
+      showActions: true,
       subtitle: 'سجّل دخولك للوصول إلى منصة الذكاء الاصطناعي',
       userPh: 'اسم المستخدم',
       passPh: 'كلمة المرور',
@@ -377,7 +410,7 @@
 تلخيص وتنظيم الأفكار | لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم
 صياغة رسالة احترافية | اكتب لي رسالة رسمية ومرتبة بأسلوب واضح ومباشر
 تعلم مهارة جديدة | عطني خطة عملية ومختصرة لتعلم أساسيات موضوع جديد من الصفر`,
-      systemPrompt: 'أنت "indom" (إندوم)، مساعد ذكاء اصطناعي متطور وسريع واحترافي. تحدث باللغة العربية بشكل طبيعي وودود مع استخدام الإيموجيات المناسبة باعتدال مثل (😊، 🌹، 🚀، ✨). إذا ذكرت مصدراً أو موقعاً فاكتب رابطه الكامل.'
+      systemPrompt: 'أنت مساعد ذكاء اصطناعي متطور وسريع واحترافي. تحدث باللغة العربية بشكل طبيعي وودود مع استخدام الإيموجيات المناسبة باعتدال مثل (😊، 🌹، 🚀، ✨). إذا ذكرت مصدراً أو موقعاً فاكتب رابطه الكامل.'
     };
 
     const OWNER_USER = { name: 'فرج', email: 'frjalghamdy24@gmail.com', pass: '1q2w3e4r.ff', role: 'Owner' };
@@ -412,11 +445,21 @@
 
     function applyConfig() {
       const c = getConfig();
+      const brand = c.brandName || DEFAULT_CONFIG.brandName;
+      document.title = `${brand} | منصة الذكاء الاصطناعي`;
+      document.getElementById('uiAuthBrand').textContent = brand;
+      document.getElementById('uiHeaderBrand').textContent = brand;
       document.getElementById('uiAuthSubtitle').textContent = c.subtitle || DEFAULT_CONFIG.subtitle;
       document.getElementById('loginUser').placeholder = c.userPh || DEFAULT_CONFIG.userPh;
       document.getElementById('loginPass').placeholder = c.passPh || DEFAULT_CONFIG.passPh;
       document.getElementById('uiLoginBtn').textContent = c.loginBtn || DEFAULT_CONFIG.loginBtn;
       document.getElementById('tabRegister').textContent = c.regTab || DEFAULT_CONFIG.regTab;
+      document.getElementById('chatInput').placeholder = c.chatPh || DEFAULT_CONFIG.chatPh;
+
+      const wt = document.getElementById('uiWelcomeTitle');
+      const wd = document.getElementById('uiWelcomeDesc');
+      if (wt) wt.textContent = c.welcomeTitle || DEFAULT_CONFIG.welcomeTitle;
+      if (wd) wd.textContent = c.welcomeDesc || DEFAULT_CONFIG.welcomeDesc;
 
       const grid = document.getElementById('suggestionsGrid');
       if (!grid) return;
@@ -513,8 +556,8 @@
       stopGeneration(true);
       chatHistory = []; pendingFiles = []; renderPreview();
       document.getElementById('chatArea').innerHTML = `<div class="welcome-box" id="welcomeBox">
-        <h2>أهلاً بك في indom</h2>
-        <p>اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
+        <h2 id="uiWelcomeTitle">أهلاً بك</h2>
+        <p id="uiWelcomeDesc">اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
         <div class="suggestions" id="suggestionsGrid"></div>
       </div>`;
       applyConfig();
@@ -550,17 +593,12 @@
       });
     }
 
-    function appendMessage(role, text, engineUsed = '', attachments = []) {
+    function appendMessage(role, text, attachments = []) {
       const welcome = document.getElementById('welcomeBox');
       if (welcome) welcome.remove();
       const area = document.getElementById('chatArea');
       const div = document.createElement('div');
       div.className = `msg ${role}`;
-      if (engineUsed) {
-        const tag = document.createElement('span');
-        tag.className = 'engine-tag'; tag.textContent = engineUsed;
-        div.appendChild(tag);
-      }
       attachments.forEach(a => {
         if (a.type.startsWith('image/')) {
           const img = document.createElement('img'); img.src = a.dataUrl; img.className = 'msg-media'; div.appendChild(img);
@@ -583,26 +621,37 @@
       return [...new Set((text.match(regex) || []).map(u => u.replace(/[.,،؛]+$/, '')))];
     }
 
-    function downloadTextAsFile(text, filename = 'indom-reply.txt') {
+    function downloadTextAsFile(text, filename = 'reply.txt') {
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
       URL.revokeObjectURL(url);
     }
 
-    // كتابة سريعة وسلسة جداً (4 حروف كل 8ms)
-    function typeWriterEffect(textSpan, fullText, onDone) {
-      let i = 0;
+    function typeWriterEffect(textSpan, fullText, speedMode, onDone) {
       const area = document.getElementById('chatArea');
+      if (speedMode === 'instant') {
+        textSpan.textContent = fullText;
+        area.scrollTop = area.scrollHeight;
+        onDone();
+        return;
+      }
+      const config = speedMode === 'normal'
+        ? { chunk: 3, delay: 14 }
+        : speedMode === 'fast'
+        ? { chunk: 6, delay: 8 }
+        : { chunk: 12, delay: 5 }; // ultra
+
+      let i = 0;
       textSpan.textContent = '';
       typingTimer = setInterval(() => {
         if (i >= fullText.length) {
           clearInterval(typingTimer); typingTimer = null; onDone(); return;
         }
-        textSpan.textContent += fullText.slice(i, i + 4);
-        i += 4;
+        textSpan.textContent += fullText.slice(i, i + config.chunk);
+        i += config.chunk;
         area.scrollTop = area.scrollHeight;
-      }, 8);
+      }, config.delay);
     }
 
     function setSendButtonState(isGenerating) {
@@ -642,10 +691,10 @@
 
       input.value = ''; pendingFiles = []; renderPreview();
       document.getElementById('attachMenu').classList.add('hidden');
-      appendMessage('user', text || 'تم إرسال مرفق', '', filesToSend);
+      appendMessage('user', text || 'تم إرسال مرفق', filesToSend);
 
       const deep = isDeepQuestion(text, filesToSend);
-      const loadingDiv = appendMessage('assistant', deep ? 'جاري التحليل والتفكير العميق...' : 'جاري الكتابة...', currentEngine.toUpperCase());
+      const loadingDiv = appendMessage('assistant', deep ? 'جاري التحليل والتفكير العميق...' : '...');
       const loadingText = loadingDiv.querySelector('.msg-text');
       loadingText.classList.add('thinking-pulse');
 
@@ -655,7 +704,7 @@
 
       const timeoutId = setTimeout(() => {
         if (activeController) { userAborted = false; activeController.abort(); }
-      }, 45000);
+      }, 28000);
 
       try {
         const cfg = getConfig();
@@ -676,11 +725,18 @@
         clearTimeout(timeoutId); activeController = null;
         if (!res.ok) throw new Error(data.error || 'تعذر الاتصال بالسيرفر');
 
-        loadingDiv.querySelector('.engine-tag').textContent = data.engineUsed || currentEngine;
+        // إظهار اسم المحرك فقط إذا تم تفعيله من الإعدادات
+        if (cfg.showEngineTag && data.engineUsed) {
+          const tag = document.createElement('span');
+          tag.className = 'engine-tag';
+          tag.textContent = data.engineUsed;
+          loadingDiv.insertBefore(tag, loadingText);
+        }
+
         loadingText.classList.remove('thinking-pulse');
         const replyText = data.reply || '';
 
-        typeWriterEffect(loadingText, replyText, () => {
+        typeWriterEffect(loadingText, replyText, cfg.typingSpeed || 'ultra', () => {
           const sources = extractSources(replyText);
           if (sources.length > 0) {
             const sBox = document.createElement('div'); sBox.className = 'sources-box';
@@ -694,15 +750,17 @@
             loadingDiv.appendChild(sBox);
           }
 
-          const actions = document.createElement('div'); actions.className = 'msg-actions';
-          const copyBtn = document.createElement('button');
-          copyBtn.className = 'mini-action'; copyBtn.textContent = 'نسخ';
-          copyBtn.onclick = () => { navigator.clipboard.writeText(replyText); showToast('تم النسخ'); };
-          const dlBtn = document.createElement('button');
-          dlBtn.className = 'mini-action'; dlBtn.textContent = 'تحميل كملف';
-          dlBtn.onclick = () => downloadTextAsFile(replyText);
-          actions.appendChild(copyBtn); actions.appendChild(dlBtn);
-          loadingDiv.appendChild(actions);
+          if (cfg.showActions !== false) {
+            const actions = document.createElement('div'); actions.className = 'msg-actions';
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'mini-action'; copyBtn.textContent = 'نسخ';
+            copyBtn.onclick = () => { navigator.clipboard.writeText(replyText); showToast('تم النسخ'); };
+            const dlBtn = document.createElement('button');
+            dlBtn.className = 'mini-action'; dlBtn.textContent = 'تحميل كملف';
+            dlBtn.onclick = () => downloadTextAsFile(replyText);
+            actions.appendChild(copyBtn); actions.appendChild(dlBtn);
+            loadingDiv.appendChild(actions);
+          }
 
           chatHistory.push({ role: 'user', content: text || '[مرفق]' }, { role: 'assistant', content: replyText });
           setSendButtonState(false);
@@ -713,7 +771,7 @@
         if (err.name === 'AbortError') {
           loadingText.textContent = userAborted
             ? 'تم إيقاف الرد.'
-            : 'تأخر رد السيرفر، تأكد من اتصال الإنترنت أو جرّب محرك Groq للسرعة.';
+            : 'تأخر رد السيرفر، جرّب إعادة الإرسال.';
         } else {
           loadingText.textContent = 'خطأ: ' + err.message;
         }
@@ -723,6 +781,13 @@
 
     function openSettings() {
       const cfg = getConfig();
+      document.getElementById('cfgBrandName').value = cfg.brandName || DEFAULT_CONFIG.brandName;
+      document.getElementById('cfgWelcomeTitle').value = cfg.welcomeTitle || DEFAULT_CONFIG.welcomeTitle;
+      document.getElementById('cfgWelcomeDesc').value = cfg.welcomeDesc || DEFAULT_CONFIG.welcomeDesc;
+      document.getElementById('cfgChatPh').value = cfg.chatPh || DEFAULT_CONFIG.chatPh;
+      document.getElementById('cfgTypingSpeed').value = cfg.typingSpeed || DEFAULT_CONFIG.typingSpeed;
+      document.getElementById('cfgShowEngineTag').checked = !!cfg.showEngineTag;
+      document.getElementById('cfgShowActions').checked = cfg.showActions !== false;
       document.getElementById('cfgSubtitle').value = cfg.subtitle || DEFAULT_CONFIG.subtitle;
       document.getElementById('cfgUserPh').value = cfg.userPh || DEFAULT_CONFIG.userPh;
       document.getElementById('cfgPassPh').value = cfg.passPh || DEFAULT_CONFIG.passPh;
@@ -741,6 +806,13 @@
     }
     function saveDevSettings() {
       const cfg = {
+        brandName: document.getElementById('cfgBrandName').value.trim(),
+        welcomeTitle: document.getElementById('cfgWelcomeTitle').value.trim(),
+        welcomeDesc: document.getElementById('cfgWelcomeDesc').value.trim(),
+        chatPh: document.getElementById('cfgChatPh').value.trim(),
+        typingSpeed: document.getElementById('cfgTypingSpeed').value,
+        showEngineTag: document.getElementById('cfgShowEngineTag').checked,
+        showActions: document.getElementById('cfgShowActions').checked,
         subtitle: document.getElementById('cfgSubtitle').value.trim(),
         userPh: document.getElementById('cfgUserPh').value.trim(),
         passPh: document.getElementById('cfgPassPh').value.trim(),
