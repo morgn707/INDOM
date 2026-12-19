@@ -31,4 +31,509 @@
     #toast.show { transform: translateX(-50%) translateY(0); }
 
     /* Auth Screen */
-    #authScreen { flex: 1; display: flex; align-items: center; justify-content: center;
+    #authScreen { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .auth-card {
+      width: 100%; max-width: 420px; background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 20px; padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .brand-title { font-size: 32px; font-weight: 800; text-align: center; color: #fff; letter-spacing: -0.5px; }
+    .brand-title span { color: var(--accent); }
+    .auth-subtitle { text-align: center; color: var(--text-muted); font-size: 14px; margin: 8px 0 22px; }
+    .auth-tabs { display: flex; background: var(--bg-main); border-radius: 12px; padding: 4px; margin-bottom: 18px; border: 1px solid var(--border); }
+    .auth-tab { flex: 1; text-align: center; padding: 10px; border-radius: 9px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--text-muted); transition: 0.2s; }
+    .auth-tab.active { background: var(--accent); color: #fff; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+    .form-group input, .form-group textarea, .form-group select {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      color: var(--text-main); padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none;
+    }
+    .form-group input:focus, .form-group textarea:focus { border-color: var(--accent); }
+    .btn {
+      width: 100%; background: var(--accent); color: #fff; border: none;
+      padding: 12px; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; transition: 0.2s;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text-muted); font-size: 12px; margin-top: 12px; padding: 8px; }
+    .auth-msg { text-align: center; font-size: 13px; margin-top: 10px; min-height: 18px; }
+    .auth-msg.error { color: var(--danger); }
+    .auth-msg.success { color: var(--success); }
+
+    /* Main App */
+    #appScreen { display: flex; flex-direction: column; height: 100vh; }
+    header {
+      background: var(--bg-card); border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .header-brand { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(159,122,234,0.2); color: var(--accent); border: 1px solid var(--accent); }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main);
+      padding: 8px 12px; border-radius: 10px; font-size: 13px; cursor: pointer; font-weight: 600;
+    }
+    .icon-btn:hover { border-color: var(--accent); }
+
+    /* Engine Selector */
+    .engine-bar {
+      background: var(--bg-main); border-bottom: 1px solid var(--border);
+      padding: 8px 16px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+    }
+    .engine-pill {
+      padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: 700;
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted); cursor: pointer; transition: 0.2s;
+    }
+    .engine-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* Chat Area */
+    #chatArea { flex: 1; overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; max-width: 860px; width: 100%; margin: 0 auto; }
+    .welcome-box { text-align: center; margin: auto 0; padding: 20px 10px; }
+    .welcome-box h2 { font-size: 24px; margin-bottom: 8px; }
+    .welcome-box p { color: var(--text-muted); font-size: 14px; margin-bottom: 20px; }
+    .suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; text-align: right; }
+    .sugg-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; cursor: pointer; transition: 0.2s;
+    }
+    .sugg-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .sugg-card h4 { font-size: 13px; margin-bottom: 4px; color: #fff; }
+    .sugg-card p { font-size: 12px; color: var(--text-muted); margin: 0; }
+
+    .msg { max-width: 88%; padding: 12px 15px; border-radius: 16px; font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-wrap: break-word; }
+    .msg.user { align-self: flex-start; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .msg.assistant { align-self: flex-end; background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main); border-bottom-left-radius: 4px; }
+    .engine-tag { display: block; font-size: 11px; color: var(--accent); margin-bottom: 4px; font-weight: 700; }
+
+    /* Input Bar */
+    .input-bar {
+      background: var(--bg-card); border-top: 1px solid var(--border); padding: 12px 16px;
+    }
+    .input-wrap { max-width: 860px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+    #chatInput {
+      flex: 1; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main);
+      padding: 12px 14px; border-radius: 14px; font-size: 14px; resize: none; max-height: 120px; outline: none;
+    }
+    #sendBtn {
+      background: var(--accent); color: #fff; border: none; border-radius: 14px;
+      padding: 12px 20px; font-weight: 700; cursor: pointer; font-size: 14px;
+    }
+    #sendBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000;
+    }
+    .modal {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;
+      width: 100%; max-width: 520px; max-height: 85vh; overflow-y: auto; padding: 20px;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .modal-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .modal-tab { padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--bg-main); color: var(--text-muted); border: 1px solid var(--border); }
+    .modal-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div id="toast">تم التحميل بنجاح</div>
+
+  <!-- Auth Screen -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="brand-title" id="uiBrand">ind<span>om</span></div>
+      <p class="auth-subtitle" id="uiAuthSubtitle">سجّل دخولك للوصول إلى منصة الذكاء الاصطناعي</p>
+
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">تسجيل الدخول</div>
+        <div class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">إنشاء حساب جديد</div>
+      </div>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label>اسم المستخدم</label>
+          <input type="text" id="loginUser" placeholder="اسم المستخدم" required autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label>كلمة المرور</label>
+          <input type="password" id="loginPass" placeholder="كلمة المرور" required />
+        </div>
+        <button type="submit" class="btn" id="uiLoginBtn">تسجيل الدخول</button>
+      </form>
+
+      <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+        <div class="form-group">
+          <label>الاسم</label>
+          <input type="text" id="regName" placeholder="اسم المستخدم" required />
+        </div>
+        <div class="form-group">
+          <label>البريد الإلكتروني</label>
+          <input type="email" id="regEmail" placeholder="example@mail.com" required />
+        </div>
+        <div class="form-group">
+          <label>كلمة المرور</label>
+          <input type="password" id="regPass" placeholder="كلمة المرور" required />
+        </div>
+        <button type="submit" class="btn">إنشاء الحساب</button>
+      </form>
+
+      <div class="auth-msg" id="authMsg"></div>
+      <button type="button" class="btn btn-ghost" onclick="resetLocalData()">إعادة تعيين البيانات المحلية</button>
+    </div>
+  </div>
+
+  <!-- Main App Screen -->
+  <div id="appScreen" class="hidden">
+    <header>
+      <div class="header-brand">
+        <span id="headerTitle">indom</span>
+        <span class="badge" id="userRoleBadge">Member</span>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" onclick="openSettings()">الإعدادات</button>
+        <button class="icon-btn" onclick="newChat()">محادثة جديدة</button>
+        <button class="icon-btn" onclick="logout()">خروج</button>
+      </div>
+    </header>
+
+    <div class="engine-bar">
+      <div class="engine-pill active" data-engine="auto" onclick="selectEngine('auto', this)">⚡ indom Turbo (تلقائي)</div>
+      <div class="engine-pill" data-engine="groq" onclick="selectEngine('groq', this)">🚀 Groq</div>
+      <div class="engine-pill" data-engine="gemini" onclick="selectEngine('gemini', this)">✨ Gemini</div>
+    </div>
+
+    <div id="chatArea">
+      <div class="welcome-box" id="welcomeBox">
+        <h2>أهلاً بك في indom</h2>
+        <p>اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
+        <div class="suggestions" id="suggestionsGrid"></div>
+      </div>
+    </div>
+
+    <div class="input-bar">
+      <div class="input-wrap">
+        <textarea id="chatInput" rows="1" placeholder="اكتب رسالتك هنا..." onkeydown="handleEnter(event)"></textarea>
+        <button id="sendBtn" onclick="sendMessage()">إرسال</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>الإعدادات <span class="badge" id="modalRoleBadge">Owner</span></h3>
+        <button class="close-btn" onclick="closeSettings()">×</button>
+      </div>
+      <div class="modal-tabs">
+        <div class="modal-tab active" onclick="switchModalTab('general', this)">عام</div>
+        <div class="modal-tab hidden" id="devTabBtn" onclick="switchModalTab('dev', this)">وضع المطور</div>
+      </div>
+
+      <div id="tabGeneral">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أنت مسجل دخولك باسم: <strong id="currentUserInfo"></strong></p>
+        <button class="btn" onclick="closeSettings()">إغلاق</button>
+      </div>
+
+      <div id="tabDev" class="hidden">
+        <div class="form-group">
+          <label>عنوان شاشة الدخول</label>
+          <input type="text" id="cfgSubtitle" />
+        </div>
+        <div class="form-group">
+          <label>نص خانة اسم المستخدم (Placeholder)</label>
+          <input type="text" id="cfgUserPh" />
+        </div>
+        <div class="form-group">
+          <label>نص خانة كلمة المرور (Placeholder)</label>
+          <input type="text" id="cfgPassPh" />
+        </div>
+        <div class="form-group">
+          <label>نص زر تسجيل الدخول</label>
+          <input type="text" id="cfgLoginBtn" />
+        </div>
+        <div class="form-group">
+          <label>عنوان شاشة إنشاء حساب</label>
+          <input type="text" id="cfgRegTab" />
+        </div>
+        <div class="form-group">
+          <label>اقتراحات البداية (كل سطر: العنوان | الرسالة)</label>
+          <textarea id="cfgSuggestions" rows="4"></textarea>
+        </div>
+        <div class="form-group">
+          <label>تعليمات الذكاء الاصطناعي (System Prompt)</label>
+          <textarea id="cfgSystemPrompt" rows="3"></textarea>
+        </div>
+        <button class="btn" onclick="saveDevSettings()">حفظ وتطبيق التعديلات</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const memStore = {};
+    function sGet(k) { try { return localStorage.getItem(k); } catch { return memStore[k] || null; } }
+    function sSet(k, v) { try { localStorage.setItem(k, v); } catch { memStore[k] = v; } }
+    function sDel(k) { try { localStorage.removeItem(k); } catch { delete memStore[k]; } }
+
+    const DEFAULT_CONFIG = {
+      subtitle: 'سجّل دخولك للوصول إلى منصة الذكاء الاصطناعي',
+      userPh: 'اسم المستخدم',
+      passPh: 'كلمة المرور',
+      loginBtn: 'تسجيل الدخول',
+      regTab: 'إنشاء حساب جديد',
+      suggestions: `تطوير وكتابة الأكواد | ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة
+تلخيص وتنظيم الأفكار | لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم
+صياغة رسالة احترافية | اكتب لي رسالة رسمية ومرتبة بأسلوب واضح ومباشر
+تعلم مهارة جديدة | عطني خطة عملية ومختصرة لتعلم أساسيات موضوع جديد من الصفر`,
+      systemPrompt: 'أنت "indom" (إندوم)، مساعد ذكاء اصطناعي متطور، سريع، واحترافي. تحدث باللغة العربية بشكل طبيعي، واضح، ومباشر.'
+    };
+
+    const OWNER_USER = { name: 'فرج', email: 'frjalghamdy24@gmail.com', pass: '1q2w3e4r.ff', role: 'Owner' };
+
+    let currentEngine = 'auto';
+    let chatHistory = [];
+    let currentUser = null;
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    function getUsers() {
+      let users = [];
+      try { users = JSON.parse(sGet('indom_users') || '[]'); } catch { users = []; }
+      if (!users.find(u => u.email === OWNER_USER.email)) {
+        users.unshift(OWNER_USER);
+        sSet('indom_users', JSON.stringify(users));
+      }
+      return users;
+    }
+
+    function getConfig() {
+      try { return { ...DEFAULT_CONFIG, ...JSON.parse(sGet('indom_config') || '{}') }; } catch { return DEFAULT_CONFIG; }
+    }
+
+    function applyConfig() {
+      const c = getConfig();
+      document.getElementById('uiAuthSubtitle').textContent = c.subtitle;
+      document.getElementById('loginUser').placeholder = c.userPh;
+      document.getElementById('loginPass').placeholder = c.passPh;
+      document.getElementById('uiLoginBtn').textContent = c.loginBtn;
+      document.getElementById('tabRegister').textContent = c.regTab;
+
+      const grid = document.getElementById('suggestionsGrid');
+      grid.innerHTML = '';
+      c.suggestions.split('\n').forEach(line => {
+        const parts = line.split('|');
+        if (parts.length >= 2) {
+          const title = parts[0].trim();
+          const prompt = parts.slice(1).join('|').trim();
+          const card = document.createElement('div');
+          card.className = 'sugg-card';
+          card.innerHTML = `<h4>${title}</h4><p>${prompt}</p>`;
+          card.onclick = () => {
+            document.getElementById('chatInput').value = prompt;
+            sendMessage();
+          };
+          grid.appendChild(card);
+        }
+      });
+    }
+
+    function switchAuthTab(tab) {
+      document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+      document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+      document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+      document.getElementById('authMsg').textContent = '';
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const input = document.getElementById('loginUser').value.trim().toLowerCase();
+      const pass = document.getElementById('loginPass').value.trim();
+      const msg = document.getElementById('authMsg');
+      const users = getUsers();
+      const found = users.find(u => (u.name.toLowerCase() === input || u.email.toLowerCase() === input) && u.pass === pass);
+      if (!found) {
+        msg.className = 'auth-msg error';
+        msg.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة';
+        return;
+      }
+      currentUser = found;
+      sSet('indom_session', JSON.stringify(found));
+      enterApp();
+    }
+
+    function handleRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      const pass = document.getElementById('regPass').value.trim();
+      const msg = document.getElementById('authMsg');
+      const users = getUsers();
+      if (users.find(u => u.email.toLowerCase() === email)) {
+        msg.className = 'auth-msg error';
+        msg.textContent = 'البريد الإلكتروني مسجل مسبقاً';
+        return;
+      }
+      const newUser = { name, email, pass, role: 'Member' };
+      users.push(newUser);
+      sSet('indom_users', JSON.stringify(users));
+      currentUser = newUser;
+      sSet('indom_session', JSON.stringify(newUser));
+      showToast('تم إنشاء الحساب بنجاح');
+      enterApp();
+    }
+
+    function resetLocalData() {
+      sDel('indom_users'); sDel('indom_session'); sDel('indom_config');
+      getUsers(); applyConfig();
+      showToast('تمت إعادة تعيين البيانات المحلية');
+    }
+
+    function enterApp() {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('appScreen').classList.remove('hidden');
+      document.getElementById('userRoleBadge').textContent = currentUser.role;
+      document.getElementById('modalRoleBadge').textContent = currentUser.role;
+      document.getElementById('currentUserInfo').textContent = `${currentUser.name} (${currentUser.role})`;
+      const isDev = currentUser.role === 'Owner' || currentUser.role === 'Admin';
+      document.getElementById('devTabBtn').classList.toggle('hidden', !isDev);
+      applyConfig();
+      showToast(`أهلاً بك يا ${currentUser.name}`);
+    }
+
+    function logout() {
+      sDel('indom_session'); currentUser = null;
+      document.getElementById('appScreen').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+    }
+
+    function selectEngine(engine, el) {
+      currentEngine = engine;
+      document.querySelectorAll('.engine-pill').forEach(p => p.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    function newChat() {
+      chatHistory = [];
+      const area = document.getElementById('chatArea');
+      area.innerHTML = '';
+      const box = document.getElementById('welcomeBox');
+      if (box) area.appendChild(box);
+      applyConfig();
+    }
+
+    function appendMessage(role, text, engineUsed = '') {
+      const welcome = document.getElementById('welcomeBox');
+      if (welcome) welcome.remove();
+      const area = document.getElementById('chatArea');
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      if (engineUsed) {
+        const tag = document.createElement('span');
+        tag.className = 'engine-tag';
+        tag.textContent = engineUsed;
+        div.appendChild(tag);
+      }
+      div.appendChild(document.createTextNode(text));
+      area.appendChild(div);
+      area.scrollTop = area.scrollHeight;
+      return div;
+    }
+
+    function handleEnter(e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById('chatInput');
+      const sendBtn = document.getElementById('sendBtn');
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = '';
+      sendBtn.disabled = true;
+      appendMessage('user', text);
+      const loadingDiv = appendMessage('assistant', 'جاري التفكير...', currentEngine.toUpperCase());
+
+      try {
+        const cfg = getConfig();
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: text,
+            engine: currentEngine,
+            systemPrompt: cfg.systemPrompt,
+            history: chatHistory
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'تعذر الاتصال بالسيرفر');
+        loadingDiv.innerHTML = '';
+        const tag = document.createElement('span');
+        tag.className = 'engine-tag';
+        tag.textContent = data.engineUsed || currentEngine;
+        loadingDiv.appendChild(tag);
+        loadingDiv.appendChild(document.createTextNode(data.reply));
+        chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply });
+      } catch (err) {
+        loadingDiv.innerHTML = '';
+        loadingDiv.appendChild(document.createTextNode('خطأ: ' + err.message));
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    function openSettings() {
+      const cfg = getConfig();
+      document.getElementById('cfgSubtitle').value = cfg.subtitle;
+      document.getElementById('cfgUserPh').value = cfg.userPh;
+      document.getElementById('cfgPassPh').value = cfg.passPh;
+      document.getElementById('cfgLoginBtn').value = cfg.loginBtn;
+      document.getElementById('cfgRegTab').value = cfg.regTab;
+      document.getElementById('cfgSuggestions').value = cfg.suggestions;
+      document.getElementById('cfgSystemPrompt').value = cfg.systemPrompt;
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+
+    function switchModalTab(tab, el) {
+      document.querySelectorAll('.modal-tab').forEach(t => t.classList.remove('active'));
+      el.classList.add('active');
+      document.getElementById('tabGeneral').classList.toggle('hidden', tab !== 'general');
+      document.getElementById('tabDev').classList.toggle('hidden', tab !== 'dev');
+    }
+
+    function saveDevSettings() {
+      const cfg = {
+        subtitle: document.getElementById('cfgSubtitle').value.trim(),
+        userPh: document.getElementById('cfgUserPh').value.trim(),
+        passPh: document.getElementById('cfgPassPh').value.trim(),
+        loginBtn: document.getElementById('cfgLoginBtn').value.trim(),
+        regTab: document.getElementById('cfgRegTab').value.trim(),
+        suggestions: document.getElementById('cfgSuggestions').value.trim(),
+        systemPrompt: document.getElementById('cfgSystemPrompt').value.trim()
+      };
+      sSet('indom_config', JSON.stringify(cfg));
+      applyConfig();
+      showToast('تم حفظ وتطبيق التعديلات بنجاح');
+    }
+
+    // Init
+    (function init() {
+      getUsers(); applyConfig();
+      const saved = sGet('indom_session');
+      if (saved) {
+        try { currentUser = JSON.parse(saved); enterApp(); } catch {}
+      }
+    })();
+  </script>
+</body>
+</html>
