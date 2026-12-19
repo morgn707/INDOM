@@ -49,7 +49,7 @@ async function callGemini(message, systemPrompt, history = []) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY غير مضاف');
 
-  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   const contents = [
@@ -140,4 +140,8 @@ app.get('*', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`indom server running on port ${PORT}`));
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`indom server running on port ${PORT}`));
+}
+
+module.exports = app;
