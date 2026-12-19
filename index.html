@@ -468,7 +468,7 @@
       if (!container) return;
       const users = getUsers();
       container.innerHTML = '';
-      users.forEach((u, idx) => {
+      users.forEach((u) => {
         const isOwner = u.email === OWNER_USER.email;
         const row = document.createElement('div');
         row.className = 'user-row';
@@ -777,9 +777,10 @@
       activeController = new AbortController();
       setSendButtonState(true);
 
+      // رفع مهلة الانتظار إلى 60 ثانية لمنع قطع الاتصال مبكراً
       const timeoutId = setTimeout(() => {
         if (activeController) { userAborted = false; activeController.abort(); }
-      }, 35000);
+      }, 60000);
 
       try {
         const cfg = getConfig();
