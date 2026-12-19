@@ -115,10 +115,14 @@
       padding: 12px 14px; border-radius: 14px; font-size: 14px; resize: none; max-height: 120px; outline: none;
     }
     #sendBtn {
-      background: var(--accent); color: #fff; border: none; border-radius: 14px;
-      padding: 12px 20px; font-weight: 700; cursor: pointer; font-size: 14px;
+      background: var(--accent); color: #fff; border: none; border-radius: 50%;
+      width: 44px; height: 44px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: 0.2s;
     }
-    #sendBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #sendBtn:hover { background: var(--accent-hover); }
+    #sendBtn.stop-mode { background: #3b3556; border: 1px solid var(--border); }
+    #sendBtn.stop-mode:hover { background: #f56565; border-color: #f56565; }
 
     /* Modal */
     .modal-overlay {
@@ -214,7 +218,15 @@
     <div class="input-bar">
       <div class="input-wrap">
         <textarea id="chatInput" rows="1" placeholder="اكتب رسالتك هنا..." onkeydown="handleEnter(event)"></textarea>
-        <button id="sendBtn" onclick="sendMessage()">إرسال</button>
+        <button id="sendBtn" onclick="handleSendOrStop()" aria-label="إرسال">
+          <svg id="sendIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5"></line>
+            <polyline points="5 12 12 5 19 12"></polyline>
+          </svg>
+          <svg id="stopIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+          </svg>
+        </button>
       </div>
     </div>
   </div>
@@ -294,6 +306,7 @@
     let currentEngine = 'auto';
     let chatHistory = [];
     let currentUser = null;
+    let activeController = null;
 
     function showToast(msg) {
       const t = document.getElementById('toast');
@@ -318,15 +331,16 @@
 
     function applyConfig() {
       const c = getConfig();
-      document.getElementById('uiAuthSubtitle').textContent = c.subtitle;
-      document.getElementById('loginUser').placeholder = c.userPh;
-      document.getElementById('loginPass').placeholder = c.passPh;
-      document.getElementById('uiLoginBtn').textContent = c.loginBtn;
-      document.getElementById('tabRegister').textContent = c.regTab;
+      document.getElementById('uiAuthSubtitle').textContent = c.subtitle || DEFAULT_CONFIG.subtitle;
+      document.getElementById('loginUser').placeholder = c.userPh || DEFAULT_CONFIG.userPh;
+      document.getElementById('loginPass').placeholder = c.passPh || DEFAULT_CONFIG.passPh;
+      document.getElementById('uiLoginBtn').textContent = c.loginBtn || DEFAULT_CONFIG.loginBtn;
+      document.getElementById('tabRegister').textContent = c.regTab || DEFAULT_CONFIG.regTab;
 
       const grid = document.getElementById('suggestionsGrid');
+      if (!grid) return;
       grid.innerHTML = '';
-      c.suggestions.split('\n').forEach(line => {
+      (c.suggestions || DEFAULT_CONFIG.suggestions).split('\n').forEach(line => {
         const parts = line.split('|');
         if (parts.length >= 2) {
           const title = parts[0].trim();
@@ -422,9 +436,11 @@
     function newChat() {
       chatHistory = [];
       const area = document.getElementById('chatArea');
-      area.innerHTML = '';
-      const box = document.getElementById('welcomeBox');
-      if (box) area.appendChild(box);
+      area.innerHTML = `<div class="welcome-box" id="welcomeBox">
+        <h2>أهلاً بك في indom</h2>
+        <p>اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
+        <div class="suggestions" id="suggestionsGrid"></div>
+      </div>`;
       applyConfig();
     }
 
@@ -447,29 +463,62 @@
     }
 
     function handleEnter(e) {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendOrStop(); }
+    }
+
+    function setSendButtonState(isGenerating) {
+      const btn = document.getElementById('sendBtn');
+      const sendIcon = document.getElementById('sendIcon');
+      const stopIcon = document.getElementById('stopIcon');
+      if (isGenerating) {
+        btn.classList.add('stop-mode');
+        sendIcon.classList.add('hidden');
+        stopIcon.classList.remove('hidden');
+        btn.setAttribute('aria-label', 'إيقاف');
+      } else {
+        btn.classList.remove('stop-mode');
+        sendIcon.classList.remove('hidden');
+        stopIcon.classList.add('hidden');
+        btn.setAttribute('aria-label', 'إرسال');
+      }
+    }
+
+    function handleSendOrStop() {
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+        setSendButtonState(false);
+        return;
+      }
+      sendMessage();
     }
 
     async function sendMessage() {
       const input = document.getElementById('chatInput');
-      const sendBtn = document.getElementById('sendBtn');
       const text = input.value.trim();
-      if (!text) return;
+      if (!text || activeController) return;
 
       input.value = '';
-      sendBtn.disabled = true;
       appendMessage('user', text);
       const loadingDiv = appendMessage('assistant', 'جاري التفكير...', currentEngine.toUpperCase());
+
+      activeController = new AbortController();
+      setSendButtonState(true);
+
+      const timeoutId = setTimeout(() => {
+        if (activeController) activeController.abort();
+      }, 25000);
 
       try {
         const cfg = getConfig();
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: activeController.signal,
           body: JSON.stringify({
             message: text,
             engine: currentEngine,
-            systemPrompt: cfg.systemPrompt,
+            systemPrompt: cfg.systemPrompt || DEFAULT_CONFIG.systemPrompt,
             history: chatHistory
           })
         });
@@ -484,21 +533,27 @@
         chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply });
       } catch (err) {
         loadingDiv.innerHTML = '';
-        loadingDiv.appendChild(document.createTextNode('خطأ: ' + err.message));
+        if (err.name === 'AbortError') {
+          loadingDiv.appendChild(document.createTextNode('تم إيقاف الرد.'));
+        } else {
+          loadingDiv.appendChild(document.createTextNode('خطأ: ' + err.message));
+        }
       } finally {
-        sendBtn.disabled = false;
+        clearTimeout(timeoutId);
+        activeController = null;
+        setSendButtonState(false);
       }
     }
 
     function openSettings() {
       const cfg = getConfig();
-      document.getElementById('cfgSubtitle').value = cfg.subtitle;
-      document.getElementById('cfgUserPh').value = cfg.userPh;
-      document.getElementById('cfgPassPh').value = cfg.passPh;
-      document.getElementById('cfgLoginBtn').value = cfg.loginBtn;
-      document.getElementById('cfgRegTab').value = cfg.regTab;
-      document.getElementById('cfgSuggestions').value = cfg.suggestions;
-      document.getElementById('cfgSystemPrompt').value = cfg.systemPrompt;
+      document.getElementById('cfgSubtitle').value = cfg.subtitle || DEFAULT_CONFIG.subtitle;
+      document.getElementById('cfgUserPh').value = cfg.userPh || DEFAULT_CONFIG.userPh;
+      document.getElementById('cfgPassPh').value = cfg.passPh || DEFAULT_CONFIG.passPh;
+      document.getElementById('cfgLoginBtn').value = cfg.loginBtn || DEFAULT_CONFIG.loginBtn;
+      document.getElementById('cfgRegTab').value = cfg.regTab || DEFAULT_CONFIG.regTab;
+      document.getElementById('cfgSuggestions').value = cfg.suggestions || DEFAULT_CONFIG.suggestions;
+      document.getElementById('cfgSystemPrompt').value = cfg.systemPrompt || DEFAULT_CONFIG.systemPrompt;
       document.getElementById('settingsModal').classList.remove('hidden');
     }
 
