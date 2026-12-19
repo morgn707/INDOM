@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>indom | منصة الذكاء الاصطناعي</title>
+  <style>
+    :root {
+      --bg-main: #0f0d1a;
+      --bg-card: #1a162d;
+      --bg-input: #25203d;
+      --accent: #9f7aea;
+      --accent-hover: #805ad5;
+      --text-main: #f3f0ff;
+      --text-muted: #a09cb8;
+      --border: #2f294d;
+      --danger: #f56565;
+      --success: #48bb78;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body { background: var(--bg-main); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+    .hidden { display: none !important; }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%) translateY(-100px);
+      background: var(--bg-card); border: 1px solid var(--accent); color: var(--text-main);
