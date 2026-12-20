@@ -2,10 +2,9 @@ const express = require('express');
 const path = require('path');
 
 const app = express();
-// زيادة حد البيانات لاستقبال الصور المضغوطة والملفات بسلاسة
 app.use(express.json({ limit: '10mb' }));
 
-// دالة fetch مع مهلة زمنية مناسبة
+// دالة fetch مع مهلة زمنية لتفادي التعليق
 async function fetchWithTimeout(url, options, timeoutMs = 28000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
@@ -16,10 +15,9 @@ async function fetchWithTimeout(url, options, timeoutMs = 28000) {
   }
 }
 
-// دالة انتظار صغيرة لإعادة المحاولة عند خطأ 503
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 1. محرك Groq (الأسرع والأكثر استقراراً للنصوص)
+// محرك Groq (الأسرع للنصوص)
 async function callGroq(message, systemPrompt, history = []) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY غير مضاف في Vercel');
@@ -29,30 +27,34 @@ async function callGroq(message, systemPrompt, history = []) {
       role: 'system',
       content: systemPrompt || 'أنت مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. استخدم الإيموجيات المناسبة باعتدال.'
     },
-    ...history.slice(-8).map(m => ({
+    ...history.slice(-8).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
     })),
     { role: 'user', content: String(message || '') }
   ];
 
-  const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
+  const res = await fetchWithTimeout(
+    'https://api.groq.com/openai/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+        messages,
+        temperature: 0.7,
+        max_tokens: 1500
+      })
     },
-    body: JSON.stringify({
-      model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-      messages,
-      temperature: 0.7,
-      max_tokens: 1500
-    })
-  }, 20000);
+    22000
+  );
 
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(`Groq Error: ${res.status} - ${err}`);
+    throw new Error(`Groq Error ${res.status}: ${err}`);
   }
 
   const data = await res.json();
@@ -62,7 +64,7 @@ async function callGroq(message, systemPrompt, history = []) {
   };
 }
 
-// 2. محرك Gemini (للصور، الملفات، والتحليل العميق) مع إعادة محاولة تلقائية عند 503
+// محرك Gemini (للصور، الملفات، والتحليل العميق) مع إعادة محاولة عند 503
 async function callGemini(message, systemPrompt, history = [], files = []) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY غير مضاف في Vercel');
@@ -97,7 +99,7 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
   userParts.push({ text: String(message || 'حلل المرفقات وأعطني رد مفيد.') });
 
   const contents = [
-    ...history.slice(-8).map(m => ({
+    ...history.slice(-8).map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: String(m.content || '') }]
     })),
@@ -116,14 +118,17 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
   };
 
   let lastError = null;
-  // محاولتان تلقائيتان لتجاوز ضغط 503 المؤقت
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await fetchWithTimeout(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }, 28000);
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        28000
+      );
 
       if (res.ok) {
         const data = await res.json();
@@ -134,9 +139,8 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
       }
 
       const errText = await res.text();
-      lastError = new Error(`Gemini Error: ${res.status} - ${errText}`);
+      lastError = new Error(`Gemini Error ${res.status}: ${errText}`);
 
-      // إذا كان الخطأ 503 (ضغط مؤقت) أو 429، انتظر ثانية ونصف ثم أعد المحاولة
       if ((res.status === 503 || res.status === 429) && attempt === 1) {
         await sleep(1500);
         continue;
@@ -154,7 +158,7 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
   throw lastError || new Error('تعذر الاتصال بمحرك Gemini حالياً');
 }
 
-// 3. مسار المحادثة الرئيسي (AI Router)
+// مسار المحادثة الرئيسي
 app.post('/api/chat', async (req, res) => {
   try {
     const {
@@ -172,30 +176,24 @@ app.post('/api/chat', async (req, res) => {
 
     let result;
 
-    // إذا فيه صور أو ملفات -> إجباري يروح لـ Gemini
     if (hasFiles) {
       try {
         result = await callGemini(message, systemPrompt, history, files);
       } catch (err) {
         return res.status(503).json({
-          error: 'محرك تحليل الصور عليه ضغط مؤقت الآن (503). انتظر لحظات وجرّب إعادة إرسال الصورة.'
+          error: 'محرك تحليل الصور عليه ضغط مؤقت الآن (503). انتظر لحظات وجرّب إعادة الإرسال.'
         });
       }
-    }
-    // إذا المستخدم مختار Gemini يدوياً
-    else if (engine === 'gemini') {
+    } else if (engine === 'gemini') {
       try {
         result = await callGemini(message, systemPrompt, history);
-      } catch (e) {
-        // تحويل احتياطي تلقائي لـ Groq عند ضغط 503 عشان ما يوقف الشات
+      } catch (_) {
         result = await callGroq(message, systemPrompt, history);
       }
-    }
-    // الوضع التلقائي (auto) أو Groq -> يرسل مباشرة لـ Groq للسرعة القصوى
-    else {
+    } else {
       try {
         result = await callGroq(message, systemPrompt, history);
-      } catch (e) {
+      } catch (_) {
         result = await callGemini(message, systemPrompt, history);
       }
     }
@@ -207,7 +205,7 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// فحص سريع للتأكد أن السيرفر يعمل
+// فحص حالة السيرفر والمفاتيح
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
