@@ -26,7 +26,7 @@
       position: fixed; top: 18px; left: 50%; transform: translateX(-50%) translateY(-100px);
       background: var(--bg-card); border: 1px solid var(--accent); color: var(--text-main);
       padding: 10px 20px; border-radius: 12px; font-size: 14px; font-weight: 600;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.4); z-index: 9999; transition: transform 0.3s ease;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45); z-index: 9999; transition: transform 0.25s ease;
     }
     #toast.show { transform: translateX(-50%) translateY(0); }
 
@@ -77,7 +77,7 @@
       padding: 8px 12px; border-radius: 10px; font-size: 13px; cursor: pointer; font-weight: 600;
     }
 
-    /* Engine Selector */
+    /* Engine Bar */
     .engine-bar {
       background: var(--bg-main); border-bottom: 1px solid var(--border);
       padding: 8px 16px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
@@ -270,7 +270,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
         </svg>
-        <span id="uiAutoLabel">تلقائي</span>
+        <span>تلقائي</span>
       </div>
       <div class="engine-pill" data-engine="groq" onclick="selectEngine('groq', this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -403,7 +403,6 @@
         <button class="btn" onclick="saveDevSettings()">حفظ وتطبيق التعديلات</button>
       </div>
 
-      <!-- تبويب إدارة الأعضاء والرتب -->
       <div id="tabRoles" class="hidden">
         <div class="section-divider">إدارة الأعضاء والرتب (Owner / Admin / Member)</div>
         <div id="usersListContainer"></div>
@@ -641,7 +640,6 @@
     function toggleAttachMenu() { document.getElementById('attachMenu').classList.toggle('hidden'); }
     function triggerInput(id) { document.getElementById('attachMenu').classList.add('hidden'); document.getElementById(id).click(); }
 
-    /* ضغط الصور تلقائياً قبل الرفع لتفادي خطأ Load failed وحد 4.5MB في Vercel */
     function compressImage(file, maxWidth = 1024, quality = 0.7) {
       return new Promise((resolve) => {
         const reader = new FileReader();
@@ -672,7 +670,7 @@
           return;
         }
         if (file.size > 4 * 1024 * 1024) {
-          showToast(`الملف ${file.name} أكبر من 4MB (حد Vercel)`);
+          showToast(`الملف ${file.name} أكبر من 4MB`);
           return;
         }
         const reader = new FileReader();
@@ -750,7 +748,7 @@
         ? { chunk: 3, delay: 14 }
         : speedMode === 'fast'
         ? { chunk: 6, delay: 8 }
-        : { chunk: 12, delay: 5 };
+        : { chunk: 14, delay: 5 };
 
       let i = 0;
       textSpan.textContent = '';
@@ -788,11 +786,6 @@
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendOrStop(); }
     }
 
-    function isDeepQuestion(text, files) {
-      if (files.length > 0 || text.length > 180) return true;
-      return /(اشرح|حلل|قارن|فصل|خطة|برنامج|كود|ابحث|مصدر|ليش|لماذا|كيف اسوي)/.test(text);
-    }
-
     async function sendMessage() {
       const input = document.getElementById('chatInput');
       const text = input.value.trim();
@@ -803,8 +796,7 @@
       document.getElementById('attachMenu').classList.add('hidden');
       appendMessage('user', text || 'تم إرسال مرفق', filesToSend);
 
-      const deep = isDeepQuestion(text, filesToSend);
-      const loadingDiv = appendMessage('assistant', deep ? 'جاري التحليل والتفكير العميق...' : '...');
+      const loadingDiv = appendMessage('assistant', filesToSend.length > 0 ? 'جاري تحليل المرفق...' : '...');
       const loadingText = loadingDiv.querySelector('.msg-text');
       loadingText.classList.add('thinking-pulse');
 
@@ -825,7 +817,6 @@
           body: JSON.stringify({
             message: text || 'حلل هذه الملفات أو الصور المرفقة وأعطني رد مفيد.',
             engine: currentEngine,
-            deepThinking: deep,
             systemPrompt: cfg.systemPrompt || DEFAULT_CONFIG.systemPrompt,
             history: chatHistory,
             files: filesToSend.map(f => ({ name: f.name, type: f.type, base64: f.base64 }))
