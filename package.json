@@ -1,15 +1,11 @@
 {
-  "name": "indom",
+  "name": "indom-ai",
   "version": "1.0.0",
-  "description": "indom AI Dual-Engine Server",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.21.0"
-  },
-  "engines": {
-    "node": ">=20.0.0"
+    "express": "^4.19.2"
   }
 }
