@@ -64,7 +64,7 @@ async function callGroq(message, systemPrompt, history = []) {
   };
 }
 
-// محرك Gemini (للصور، الملفات، والتحليل العميق) مع إعادة محاولة عند 503
+// محرك Gemini (للصور، الملفات، والتحليل العميق) - 10 ثوانٍ للنص فقط للتحويل السريع عند الضغط
 async function callGemini(message, systemPrompt, history = [], files = []) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY غير مضاف في Vercel');
@@ -118,7 +118,8 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
   };
 
   let lastError = null;
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  const maxAttempts = files.length > 0 ? 2 : 1; // إعادة محاولة فقط للصور/الملفات
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const res = await fetchWithTimeout(
         url,
@@ -127,7 +128,7 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         },
-        28000
+        files.length > 0 ? 25000 : 10000 // 10 ثوانٍ فقط للنص، و25 ثانية للصور
       );
 
       if (res.ok) {
@@ -141,14 +142,14 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
       const errText = await res.text();
       lastError = new Error(`Gemini Error ${res.status}: ${errText}`);
 
-      if ((res.status === 503 || res.status === 429) && attempt === 1) {
-        await sleep(1500);
+      if ((res.status === 503 || res.status === 429) && attempt < maxAttempts) {
+        await sleep(1000);
         continue;
       }
       throw lastError;
     } catch (err) {
       lastError = err;
-      if (attempt === 1) {
+      if (attempt < maxAttempts) {
         await sleep(1000);
         continue;
       }
