@@ -84,7 +84,7 @@
       position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 900;
     }
     .sidebar {
-      position: fixed; top: 0; right: -280px; width: 270px; height: 100%;
+      position: fixed; top: 0; right: -280px; width: 275px; height: 100%;
       background: var(--bg-card); border-left: 1px solid var(--border);
       z-index: 901; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px;
       transition: right 0.25s ease;
@@ -92,7 +92,7 @@
     .sidebar.open { right: 0; }
     .sidebar-header {
       display: flex; align-items: center; justify-content: space-between;
-      padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px;
     }
     .sidebar-btn {
       width: 100%; background: var(--bg-input); border: 1px solid var(--border);
@@ -104,6 +104,31 @@
       margin-top: auto; background: rgba(245,101,101,0.16);
       border-color: var(--danger); color: var(--danger);
     }
+
+    /* Saved Chats History inside Sidebar */
+    .sidebar-section-title {
+      font-size: 11px; color: var(--text-muted); font-weight: 700;
+      margin: 6px 2px 2px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+    }
+    #chatsHistoryList {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-left: 2px;
+    }
+    .history-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: var(--bg-main); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px; cursor: pointer; transition: 0.2s;
+    }
+    .history-item:hover { border-color: var(--accent); }
+    .history-item.active { border-color: var(--accent); background: rgba(159,122,234,0.15); }
+    .history-title {
+      font-size: 12px; color: var(--text-main); overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; flex: 1;
+    }
+    .history-del {
+      background: transparent; border: none; color: var(--text-muted);
+      font-size: 14px; cursor: pointer; padding: 0 4px; line-height: 1;
+    }
+    .history-del:hover { color: var(--danger); }
 
     /* Engine Bar */
     .engine-bar {
@@ -304,6 +329,10 @@
       <button class="sidebar-btn" onclick="openSettings('general'); toggleSidebar();">⚙️ الإعدادات</button>
       <button class="sidebar-btn hidden" id="sideDevBtn" onclick="openSettings('dev'); toggleSidebar();">🛠 وضع المطور</button>
       <button class="sidebar-btn hidden" id="sideRolesBtn" onclick="openSettings('roles'); toggleSidebar();">👥 الأعضاء والرتب</button>
+
+      <div class="sidebar-section-title">المحادثات المحفوظة</div>
+      <div id="chatsHistoryList"></div>
+
       <button class="sidebar-btn danger" onclick="logout()">🚪 تسجيل الخروج</button>
     </aside>
 
@@ -421,9 +450,9 @@
           <label>سرعة الكتابة التدريجية</label>
           <select id="cfgTypingSpeed">
             <option value="instant">فوري (بدون كتابة تدريجية)</option>
-            <option value="ultra">فائق السرعة</option>
+            <option value="ultra">فائق السرعة (موصى به)</option>
             <option value="fast">سريع</option>
-            <option value="normal">تدريج سريع وسلس</option>
+            <option value="normal">سلس</option>
           </select>
         </div>
         <div class="toggle-row">
@@ -467,7 +496,7 @@
       welcomeTitle: 'أهلاً بك في indom',
       welcomeDesc: 'اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة',
       chatPh: 'اكتب رسالتك هنا...',
-      typingSpeed: 'normal',
+      typingSpeed: 'ultra',
       showEngineTag: false,
       showActions: true,
       subtitle: 'سجّل دخولك للوصول إلى منصة الذكاء الاصطناعي',
@@ -486,6 +515,7 @@
 
     let currentEngine = 'auto';
     let chatHistory = [];
+    let currentChatId = null;
     let currentUser = null;
     let activeController = null;
     let userAborted = false;
@@ -499,8 +529,114 @@
     }
 
     function toggleSidebar() {
-      document.getElementById('sidebar').classList.toggle('open');
-      document.getElementById('sidebarOverlay').classList.toggle('hidden');
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('sidebarOverlay');
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('hidden');
+      if (sidebar.classList.contains('open')) renderChatsHistory();
+    }
+
+    // ===== Per-user Saved Chats + Smart Title =====
+    function getChatsStorageKey() {
+      if (!currentUser) return null;
+      return `indom_chats_${(currentUser.email || currentUser.name).toLowerCase()}`;
+    }
+
+    function getSavedChats() {
+      const key = getChatsStorageKey();
+      if (!key) return [];
+      try { return JSON.parse(sGet(key) || '[]'); } catch { return []; }
+    }
+
+    function setSavedChats(chats) {
+      const key = getChatsStorageKey();
+      if (!key) return;
+      sSet(key, JSON.stringify(chats));
+    }
+
+    function generateSmartTitle(history) {
+      const greetings = ['السلام عليكم', 'سلام', 'هلا', 'مرحبا', 'أهلا', 'اهلا', 'هاي', 'صباح الخير', 'مساء الخير', 'كيف حالك', 'شلونك', 'هلو', 'hello', 'hi'];
+      const userMsgs = history.filter(m => m.role === 'user').map(m => (m.content || '').trim()).filter(Boolean);
+      if (userMsgs.length === 0) return 'محادثة جديدة';
+
+      let mainMsg = userMsgs.find(msg => {
+        const clean = msg.toLowerCase().replace(/[؟?!.,،؛]/g, '').trim();
+        const isOnlyGreeting = greetings.some(g => clean === g || (clean.startsWith(g + ' ') && clean.split(/\s+/).length <= 3));
+        return !isOnlyGreeting && clean.length > 2;
+      }) || userMsgs[0];
+
+      let title = mainMsg.replace(/\s+/g, ' ').trim();
+      title = title.replace(/^(ياولد|يا اخي|لو سمحت|ممكن|أبي|ابي|بغيت|عندي)\s+/i, '');
+      if (/^مشكلة/.test(title)) {
+        title = 'حل ' + title;
+      } else if (/^(كيف|وش|ايش|ليش)\s+/.test(title)) {
+        title = title.replace(/[؟?]+$/, '');
+      }
+
+      return title.length > 32 ? title.slice(0, 32).trim() + '...' : title;
+    }
+
+    function saveCurrentChat(titleFallback = 'محادثة جديدة') {
+      if (!currentUser || chatHistory.length === 0) return;
+      const chats = getSavedChats();
+      if (!currentChatId) currentChatId = 'chat_' + Date.now();
+      const title = generateSmartTitle(chatHistory) || titleFallback;
+
+      const idx = chats.findIndex(c => c.id === currentChatId);
+      const chatObj = { id: currentChatId, title, history: chatHistory, updatedAt: Date.now() };
+      if (idx >= 0) {
+        chats[idx] = chatObj;
+      } else {
+        chats.unshift(chatObj);
+      }
+      setSavedChats(chats);
+      renderChatsHistory();
+    }
+
+    function loadSavedChat(chatId) {
+      const chats = getSavedChats();
+      const target = chats.find(c => c.id === chatId);
+      if (!target) return;
+      stopGeneration(true);
+      currentChatId = target.id;
+      chatHistory = [...target.history];
+      const area = document.getElementById('chatArea');
+      area.innerHTML = '';
+      chatHistory.forEach(m => {
+        appendMessage(m.role === 'user' ? 'user' : 'assistant', m.content);
+      });
+      renderChatsHistory();
+      toggleSidebar();
+    }
+
+    function deleteSavedChat(chatId, e) {
+      e.stopPropagation();
+      const chats = getSavedChats().filter(c => c.id !== chatId);
+      setSavedChats(chats);
+      if (currentChatId === chatId) newChat();
+      renderChatsHistory();
+      showToast('تم حذف المحادثة');
+    }
+
+    function renderChatsHistory() {
+      const container = document.getElementById('chatsHistoryList');
+      if (!container) return;
+      const chats = getSavedChats();
+      if (!chats.length) {
+        container.innerHTML = '<div style="font-size:12px;color:var(--text-muted);text-align:center;padding:10px 0;">لا توجد محادثات محفوظة</div>';
+        return;
+      }
+      container.innerHTML = '';
+      chats.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'history-item' + (c.id === currentChatId ? ' active' : '');
+        div.onclick = () => loadSavedChat(c.id);
+        div.innerHTML = `
+          <span class="history-title">${c.title}</span>
+          <button class="history-del" title="حذف" onclick="deleteSavedChat('${c.id}', event)">×</button>
+        `;
+        container.appendChild(div);
+      });
     }
 
     function getUsers() {
@@ -669,12 +805,15 @@
       document.getElementById('sideDevBtn').classList.toggle('hidden', !isDev);
       document.getElementById('sideRolesBtn').classList.toggle('hidden', !isDev);
       applyConfig();
+      newChat();
+      renderChatsHistory();
       showToast(`أهلاً بك يا ${currentUser.name}`);
     }
 
     function logout() {
       sDel('indom_session');
       currentUser = null;
+      currentChatId = null;
       newChat();
       closeSettings();
       document.getElementById('sidebar').classList.remove('open');
@@ -691,6 +830,7 @@
 
     function newChat() {
       stopGeneration(true);
+      currentChatId = null;
       chatHistory = []; pendingFiles = []; renderPreview();
       document.getElementById('chatArea').innerHTML = `<div class="welcome-box" id="welcomeBox">
         <h2 id="uiWelcomeTitle">أهلاً بك</h2>
@@ -698,6 +838,7 @@
         <div class="suggestions" id="suggestionsGrid"></div>
       </div>`;
       applyConfig();
+      renderChatsHistory();
     }
 
     function toggleAttachMenu() { document.getElementById('attachMenu').classList.toggle('hidden'); }
@@ -808,10 +949,10 @@
         return;
       }
       const config = speedMode === 'normal'
-        ? { chunk: 3, delay: 10 }
+        ? { chunk: 4, delay: 8 }
         : speedMode === 'fast'
-        ? { chunk: 5, delay: 8 }
-        : { chunk: 10, delay: 6 };
+        ? { chunk: 8, delay: 6 }
+        : { chunk: 12, delay: 4 };
 
       let i = 0;
       textSpan.textContent = '';
@@ -899,7 +1040,7 @@
         loadingText.classList.remove('thinking-pulse');
         const replyText = data.reply || '';
 
-        typeWriterEffect(loadingText, replyText, cfg.typingSpeed || 'normal', () => {
+        typeWriterEffect(loadingText, replyText, cfg.typingSpeed || 'ultra', () => {
           const sources = extractSources(replyText);
           if (sources.length > 0) {
             const sBox = document.createElement('div'); sBox.className = 'sources-box';
@@ -926,6 +1067,7 @@
           }
 
           chatHistory.push({ role: 'user', content: text || '[مرفق]' }, { role: 'assistant', content: replyText });
+          saveCurrentChat(text || 'مرفق');
           setSendButtonState(false);
         });
       } catch (err) {
