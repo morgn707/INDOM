@@ -3,586 +3,350 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>indom AI</title>
+  <title>indom | منصة الذكاء الاصطناعي</title>
   <style>
     :root {
-      --bg: #0b0914;
-      --panel: #14111f;
-      --card: #191528;
-      --border: rgba(255, 255, 255, 0.09);
-      --accent: #a882ff;
-      --accent-dark: #7c52e0;
-      --text: #f3f1ff;
-      --muted: #9e98b5;
-      --danger: #e53935;
+      --bg-main: #0f0d1a;
+      --bg-card: #1a162d;
+      --bg-input: #25203d;
+      --accent: #9f7aea;
+      --accent-hover: #805ad5;
+      --text-main: #f3f0ff;
+      --text-muted: #a09cb8;
+      --border: #2f294d;
+      --danger: #f56565;
+      --success: #48bb78;
     }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body { background: var(--bg-main); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+    .hidden { display: none !important; }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    /* Toast */
+    #toast {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%) translateY(-100px);
+      background: var(--bg-card); border: 1px solid var(--accent); color: var(--text-main);
+      padding: 10px 20px; border-radius: 12px; font-size: 14px; font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45); z-index: 9999; transition: transform 0.25s ease;
     }
+    #toast.show { transform: translateX(-50%) translateY(0); }
 
-    html, body {
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      overflow: hidden;
+    /* Auth */
+    #authScreen { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; min-height: 100dvh; }
+    .auth-card {
+      width: 100%; max-width: 420px; background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 20px; padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
     }
-
-    .app {
-      display: none;
-      flex-direction: column;
-      height: 100dvh;
-      max-width: 900px;
-      margin: 0 auto;
+    .brand-title { font-size: 32px; font-weight: 800; text-align: center; color: #fff; }
+    .auth-subtitle { text-align: center; color: var(--text-muted); font-size: 14px; margin: 8px 0 22px; }
+    .auth-tabs { display: flex; background: var(--bg-main); border-radius: 12px; padding: 4px; margin-bottom: 18px; border: 1px solid var(--border); }
+    .auth-tab { flex: 1; text-align: center; padding: 10px; border-radius: 9px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--text-muted); }
+    .auth-tab.active { background: var(--accent); color: #fff; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+    .form-group input, .form-group textarea, .form-group select {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      color: var(--text-main); padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none;
     }
+    .form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-color: var(--accent); }
+    .btn {
+      width: 100%; background: var(--accent); color: #fff; border: none;
+      padding: 12px; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-danger { background: var(--danger); margin-top: 10px; }
+    .auth-msg { text-align: center; font-size: 13px; margin-top: 10px; min-height: 18px; }
+    .auth-msg.error { color: var(--danger); }
 
-    /* ===== الهيدر ===== */
+    /* Main App */
+    #appScreen { display: flex; flex-direction: column; height: 100dvh; }
     header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      background: rgba(11, 9, 20, 0.92);
-      backdrop-filter: blur(10px);
-      z-index: 20;
+      background: var(--bg-card); border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .header-brand { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(159,122,234,0.2); color: var(--accent); border: 1px solid var(--accent); }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main);
+      padding: 8px 12px; border-radius: 10px; font-size: 13px; cursor: pointer; font-weight: 600;
     }
 
-    .header-right, .header-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .brand {
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: 0.3px;
-    }
-
-    .role-badge {
-      font-size: 11px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      border: 1px solid rgba(168, 130, 255, 0.5);
-      color: #d6c3ff;
-      background: rgba(168, 130, 255, 0.12);
-    }
-
-    .icon-btn, .pill-btn {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 10px;
-      cursor: pointer;
-      font-size: 13px;
-      padding: 7px 11px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-    }
-
-    .icon-btn.menu {
-      font-size: 20px;
-      width: 38px;
-      height: 38px;
-      padding: 0;
-    }
-
-    /* ===== أزرار المحركات ===== */
-    .engine-bar {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 10px 14px;
-      border-bottom: 1px solid var(--border);
-      flex-wrap: wrap;
-    }
-
-    .engine-pill {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 7px 15px;
-      border-radius: 999px;
-      font-size: 13px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-
-    .engine-pill.active {
-      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
-      border-color: transparent;
-      font-weight: 700;
-      color: #fff;
-    }
-
-    /* ===== منطقة المحادثة ===== */
-    #chatArea {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px 14px 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .welcome {
-      margin: auto 0;
-      text-align: center;
-      padding: 12px 0;
-    }
-
-    .welcome h1 {
-      font-size: 24px;
-      margin-bottom: 6px;
-    }
-
-    .welcome p {
-      color: var(--muted);
-      font-size: 14px;
-      margin-bottom: 18px;
-    }
-
-    .suggestions {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-
-    .suggestion-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      text-align: right;
-      cursor: pointer;
-      transition: border-color 0.2s;
-    }
-
-    .suggestion-card:hover {
-      border-color: rgba(168, 130, 255, 0.5);
-    }
-
-    .suggestion-card h3 {
-      font-size: 15px;
-      margin-bottom: 4px;
-      color: var(--text);
-    }
-
-    .suggestion-card span {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .msg {
-      max-width: 86%;
-      padding: 11px 14px;
-      border-radius: 16px;
-      font-size: 14.5px;
-      line-height: 1.6;
-      white-space: pre-wrap;
-      word-wrap: break-word;
-    }
-
-    .msg.user {
-      align-self: flex-start;
-      background: linear-gradient(135deg, #9f75ff, #7b4fe8);
-      color: #fff;
-      border-bottom-right-radius: 4px;
-    }
-
-    .msg.bot {
-      align-self: flex-end;
-      background: var(--card);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-bottom-left-radius: 4px;
-    }
-
-    .msg-engine {
-      font-size: 11px;
-      color: var(--accent);
-      margin-bottom: 4px;
-      font-weight: 600;
-    }
-
-    /* ===== شريط الإدخال ===== */
-    .composer {
-      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-      border-top: 1px solid var(--border);
-      background: var(--bg);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .composer input[type="text"] {
-      flex: 1;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 999px;
-      padding: 12px 16px;
-      font-size: 14px;
-      outline: none;
-    }
-
-    .composer input[type="text"]:focus {
-      border-color: rgba(168, 130, 255, 0.55);
-    }
-
-    .send-btn, .attach-btn {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      border: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 18px;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-
-    .attach-btn {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-
-    .send-btn {
-      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
-      color: #fff;
-    }
-
-    .send-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    /* ===== القائمة الجانبية (☰) ===== */
-    .sidebar-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.6);
-      z-index: 900;
-      display: none;
-    }
-    .sidebar-overlay.open { display: block; }
-
+    /* Sidebar (☰) */
+    .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 900; }
     .sidebar {
-      position: fixed;
-      top: 0;
-      right: -290px;
-      width: 275px;
-      height: 100%;
-      background: var(--panel);
-      border-left: 1px solid var(--border);
-      z-index: 901;
-      padding: 20px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+      position: fixed; top: 0; right: -280px; width: 270px; height: 100%;
+      background: var(--bg-card); border-left: 1px solid var(--border);
+      z-index: 901; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px;
       transition: right 0.25s ease;
     }
     .sidebar.open { right: 0; }
-
     .sidebar-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px;
     }
-
     .sidebar-btn {
-      width: 100%;
-      padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-      text-align: right;
-      font-size: 14px;
-      cursor: pointer;
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      color: var(--text-main); padding: 11px 14px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; text-align: right; cursor: pointer;
     }
-
+    .sidebar-btn:hover { border-color: var(--accent); }
     .sidebar-btn.danger {
-      background: rgba(229, 57, 53, 0.16);
-      border-color: rgba(229, 57, 53, 0.45);
-      color: #ff8a80;
-      margin-top: auto;
+      margin-top: auto; background: rgba(245,101,101,0.16);
+      border-color: var(--danger); color: var(--danger);
     }
 
-    /* ===== النوافذ المنبثقة (الإعدادات) ===== */
+    /* Engine Bar */
+    .engine-bar {
+      background: var(--bg-main); border-bottom: 1px solid var(--border);
+      padding: 8px 16px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+    }
+    .engine-pill {
+      padding: 7px 14px; border-radius: 99px; font-size: 12px; font-weight: 700;
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted);
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s;
+    }
+    .engine-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* Chat Area */
+    #chatArea { flex: 1; overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; max-width: 860px; width: 100%; margin: 0 auto; }
+    .welcome-box { text-align: center; margin: auto 0; padding: 20px 10px; }
+    .welcome-box h2 { font-size: 24px; margin-bottom: 8px; }
+    .welcome-box p { color: var(--text-muted); font-size: 14px; margin-bottom: 20px; }
+    .suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; text-align: right; }
+    .sugg-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; cursor: pointer; transition: 0.2s;
+    }
+    .sugg-card:hover { border-color: var(--accent); }
+    .sugg-card h4 { font-size: 13px; margin-bottom: 4px; color: #fff; }
+    .sugg-card p { font-size: 12px; color: var(--text-muted); }
+
+    .msg { max-width: 88%; padding: 12px 15px; border-radius: 16px; font-size: 14px; line-height: 1.7; white-space: pre-wrap; word-wrap: break-word; }
+    .msg.user { align-self: flex-start; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .msg.assistant { align-self: flex-end; background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main); border-bottom-left-radius: 4px; }
+    .engine-tag { display: block; font-size: 11px; color: var(--accent); margin-bottom: 4px; font-weight: 700; }
+
+    /* Attachments Preview */
+    #attachPreview { display: flex; gap: 8px; flex-wrap: wrap; max-width: 860px; margin: 0 auto 8px; }
+    .preview-chip {
+      position: relative; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 10px; padding: 4px 8px; font-size: 12px; display: flex; align-items: center; gap: 6px;
+    }
+    .preview-chip button {
+      background: #443b63; color: #fff; border: none; border-radius: 50%;
+      width: 18px; height: 18px; font-size: 11px; cursor: pointer; line-height: 1;
+    }
+
+    /* Input Bar */
+    .input-bar { background: var(--bg-card); border-top: 1px solid var(--border); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+    .input-wrap { max-width: 860px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+    #plusBtn {
+      background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main);
+      width: 44px; height: 44px; border-radius: 50%; font-size: 22px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    #chatInput {
+      flex: 1; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main);
+      padding: 12px 14px; border-radius: 18px; font-size: 14px; resize: none; max-height: 120px; outline: none;
+    }
+    #sendBtn {
+      background: var(--accent); color: #fff; border: none; border-radius: 50%;
+      width: 44px; height: 44px; flex-shrink: 0; font-size: 18px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    #sendBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Modal & Roles Management */
     .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.68);
-      z-index: 1000;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000;
     }
-    .modal-overlay.open { display: flex; }
-
-    /* ===== شاشة تسجيل الدخول المستقلة ===== */
-    #authModal {
-      background: var(--bg);
-      z-index: 2000;
-    }
-
     .modal {
-      width: 100%;
-      max-width: 440px;
-      max-height: 85dvh;
-      overflow-y: auto;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px;
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;
+      width: 100%; max-width: 540px; max-height: 85vh; overflow-y: auto; padding: 20px;
     }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .modal-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .modal-tab { padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--bg-main); color: var(--text-muted); border: 1px solid var(--border); }
+    .modal-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
 
-    .modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 14px;
+    .user-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; font-size: 13px;
     }
-
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
+    .user-row-info { display: flex; flex-direction: column; overflow: hidden; }
+    .user-row-info strong { color: #fff; font-size: 13px; }
+    .user-row-info span { color: var(--text-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+    .user-row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .user-row-actions select {
+      background: var(--bg-card); color: #fff; border: 1px solid var(--border);
+      padding: 5px 8px; border-radius: 8px; font-size: 12px; outline: none;
     }
-
-    .tab-btn {
-      flex: 1;
-      padding: 9px 10px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: var(--accent);
-      color: #fff;
-      border-color: transparent;
-      font-weight: 700;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-bottom: 12px;
-    }
-
-    .field label {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .field input, .field textarea {
-      background: #0f0c18;
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 14px;
-      outline: none;
-    }
-
-    .primary-btn {
-      width: 100%;
-      padding: 11px;
-      border: none;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
-      color: #fff;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .danger-btn {
-      width: 100%;
-      margin-top: 10px;
-      padding: 11px;
-      border: none;
-      border-radius: 10px;
-      background: var(--danger);
-      color: #fff;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    /* ===== الأعضاء والرتب ===== */
-    .member-card {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
-      margin-top: 8px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-    }
-
-    .member-info { overflow: hidden; }
-    .member-name { font-size: 14px; font-weight: 700; }
-    .member-email { font-size: 12px; color: var(--muted); }
-    .member-date { font-size: 11px; color: #7c7794; margin-top: 2px; }
-
-    .role-select {
-      background: #1f1a33;
-      color: #fff;
-      border: 1px solid rgba(168, 130, 255, 0.5);
-      border-radius: 8px;
-      padding: 6px 8px;
-      font-size: 12px;
-      cursor: pointer;
+    .del-user-btn {
+      background: rgba(245,101,101,0.18); color: var(--danger); border: 1px solid var(--danger);
+      padding: 5px 9px; border-radius: 8px; font-size: 12px; cursor: pointer; font-weight: 700;
     }
   </style>
 </head>
 <body>
-  <div class="app" id="mainApp">
-    <header>
-      <div class="header-right">
-        <button class="icon-btn menu" onclick="toggleSidebar()" title="القائمة">☰</button>
-        <span class="brand">indom</span>
-        <span id="headerRole" class="role-badge">Member</span>
+
+  <div id="toast">تم</div>
+
+  <!-- Auth Screen (صفحة مستقلة بالكامل) -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="brand-title">indom</div>
+      <p class="auth-subtitle">سجّل دخولك للوصول إلى منصة الذكاء الاصطناعي</p>
+
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">تسجيل الدخول</div>
+        <div class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">إنشاء حساب جديد</div>
       </div>
-      <div class="header-left">
-        <button class="pill-btn" onclick="openSettings()">الإعدادات</button>
-        <button class="pill-btn" onclick="startNewChat()">محادثة جديدة</button>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label>اسم المستخدم</label>
+          <input type="text" id="loginUser" placeholder="اسم المستخدم" required autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label>كلمة المرور</label>
+          <input type="password" id="loginPass" placeholder="كلمة المرور" required />
+        </div>
+        <button type="submit" class="btn">دخول</button>
+      </form>
+
+      <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+        <div class="form-group">
+          <label>اسم المستخدم</label>
+          <input type="text" id="regUser" placeholder="اسم المستخدم" required autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label>البريد الإلكتروني</label>
+          <input type="email" id="regEmail" placeholder="name@example.com" required autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label>كلمة المرور</label>
+          <input type="password" id="regPass" placeholder="كلمة المرور" required />
+        </div>
+        <button type="submit" class="btn">إنشاء الحساب</button>
+      </form>
+
+      <div id="authMsg" class="auth-msg"></div>
+    </div>
+  </div>
+
+  <!-- Main App Screen -->
+  <div id="appScreen" class="hidden">
+    <header>
+      <div class="header-brand">
+        <button class="icon-btn" onclick="toggleSidebar()" title="القائمة" style="font-size:18px;padding:6px 10px;">☰</button>
+        <span>indom</span>
+        <span id="headerRole" class="badge">Member</span>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" onclick="openSettings('general')">الإعدادات</button>
+        <button class="icon-btn" onclick="newChat()">محادثة جديدة</button>
       </div>
     </header>
 
+    <!-- Sidebar -->
+    <div id="sidebarOverlay" class="sidebar-overlay hidden" onclick="toggleSidebar()"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <span style="font-size:18px;font-weight:800;">indom</span>
+        <button class="close-btn" onclick="toggleSidebar()">✕</button>
+      </div>
+      <button class="sidebar-btn" onclick="newChat(); toggleSidebar();">＋ محادثة جديدة</button>
+      <button class="sidebar-btn" onclick="openSettings('general'); toggleSidebar();">⚙️ الإعدادات</button>
+      <button class="sidebar-btn" onclick="openSettings('dev'); toggleSidebar();">🛠 وضع المطور</button>
+      <button class="sidebar-btn" onclick="openSettings('members'); toggleSidebar();">👥 الأعضاء والرتب</button>
+      <button class="sidebar-btn danger" onclick="logout()">🚪 تسجيل الخروج</button>
+    </aside>
+
+    <!-- Engine Bar -->
     <div class="engine-bar">
       <button class="engine-pill active" data-engine="auto" onclick="selectEngine('auto', this)">⚡ تلقائي</button>
       <button class="engine-pill" data-engine="groq" onclick="selectEngine('groq', this)">Groq 🚀</button>
       <button class="engine-pill" data-engine="openrouter" onclick="selectEngine('openrouter', this)">OpenRouter ✦</button>
     </div>
 
+    <!-- Chat Area -->
     <main id="chatArea">
-      <div id="welcomeScreen" class="welcome">
-        <h1>أهلاً بك في indom</h1>
+      <div id="welcomeBox" class="welcome-box">
+        <h2>أهلاً بك في indom</h2>
         <p>اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
         <div class="suggestions">
-          <div class="suggestion-card" onclick="sendSuggestion('ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة')">
-            <h3>تطوير وكتابة الأكواد</h3>
-            <span>ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة</span>
+          <div class="sugg-card" onclick="sendSuggestion('ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة')">
+            <h4>تطوير وكتابة الأكواد</h4>
+            <p>ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة</p>
           </div>
-          <div class="suggestion-card" onclick="sendSuggestion('لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم')">
-            <h3>تلخيص وتنظيم الأفكار</h3>
-            <span>لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم</span>
+          <div class="sugg-card" onclick="sendSuggestion('لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم')">
+            <h4>تلخيص وتنظيم الأفكار</h4>
+            <p>لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم</p>
           </div>
-          <div class="suggestion-card" onclick="sendSuggestion('اكتب لي رسالة رسمية ومرتبة بأسلوب واضح ومباشر')">
-            <h3>صياغة رسالة احترافية</h3>
-            <span>اكتب لي رسالة رسمية ومرتبة بأسلوب واضح ومباشر</span>
+          <div class="sugg-card" onclick="sendSuggestion('اكتب لي رسالة رسمية ومرتبة بأسلوب واضح ومباشر')">
+            <h4>صياغة رسالة احترافية</h4>
+            <p>اكتب لي رسالة رسمية ومرتبة بأسلوب واضح ومباشر</p>
           </div>
         </div>
       </div>
     </main>
 
-    <form class="composer" onsubmit="handleSend(event)">
-      <button type="button" class="attach-btn" onclick="document.getElementById('fileInput').click()" title="إرفاق ملف أو صورة">＋</button>
-      <input id="fileInput" type="file" hidden multiple onchange="handleFiles(this.files)" />
-      <input id="messageInput" type="text" placeholder="اكتب رسالتك هنا..." autocomplete="off" />
-      <button id="sendBtn" type="submit" class="send-btn" title="إرسال">↑</button>
-    </form>
+    <!-- Input Bar -->
+    <div class="input-bar">
+      <div id="attachPreview"></div>
+      <div class="input-wrap">
+        <button type="button" id="plusBtn" onclick="document.getElementById('fileInput').click()" title="إرفاق ملف أو صورة">＋</button>
+        <input type="file" id="fileInput" hidden multiple onchange="handleFiles(this.files)" />
+        <textarea id="chatInput" rows="1" placeholder="اكتب رسالتك هنا..." onkeydown="handleKeyDown(event)"></textarea>
+        <button type="button" id="sendBtn" onclick="handleSend()" title="إرسال">↑</button>
+      </div>
+    </div>
   </div>
 
-  <!-- القائمة الجانبية -->
-  <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
-  <aside id="sidebar" class="sidebar">
-    <div class="sidebar-header">
-      <span class="brand">indom</span>
-      <button class="icon-btn menu" onclick="toggleSidebar()">✕</button>
-    </div>
-    <button class="sidebar-btn" onclick="startNewChat(); toggleSidebar();">＋ محادثة جديدة</button>
-    <button class="sidebar-btn" onclick="openSettings('general'); toggleSidebar();">⚙️ الإعدادات</button>
-    <button class="sidebar-btn" onclick="openSettings('dev'); toggleSidebar();">🛠 وضع المطور</button>
-    <button class="sidebar-btn" onclick="openSettings('members'); toggleSidebar();">👥 الأعضاء والرتب</button>
-    <button class="sidebar-btn danger" onclick="logout()">🚪 تسجيل الخروج</button>
-  </aside>
-
-  <!-- نافذة الإعدادات -->
-  <div id="settingsModal" class="modal-overlay" onclick="if(event.target===this) closeSettings()">
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-overlay hidden" onclick="if(event.target===this) closeSettings()">
     <div class="modal">
       <div class="modal-header">
         <div style="display:flex;align-items:center;gap:8px;">
           <h3>الإعدادات</h3>
-          <span id="settingsRole" class="role-badge">Member</span>
+          <span id="settingsRole" class="badge">Member</span>
         </div>
-        <button class="icon-btn menu" onclick="closeSettings()">✕</button>
+        <button class="close-btn" onclick="closeSettings()">✕</button>
       </div>
 
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="general" onclick="switchTab('general')">عام</button>
-        <button class="tab-btn" data-tab="dev" onclick="switchTab('dev')">وضع المطور</button>
-        <button class="tab-btn" data-tab="members" onclick="switchTab('members')">الأعضاء والرتب</button>
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-tab="general" onclick="switchSettingsTab('general')">عام</button>
+        <button class="modal-tab" data-tab="dev" onclick="switchSettingsTab('dev')">وضع المطور</button>
+        <button class="modal-tab" data-tab="members" onclick="switchSettingsTab('members')">الأعضاء والرتب</button>
       </div>
 
       <div id="tab-general">
-        <p id="loggedUserInfo" style="font-size:14px;margin-bottom:14px;color:var(--text);"></p>
-        <div class="field">
+        <p id="loggedUserInfo" style="font-size:14px;margin-bottom:14px;color:var(--text-main);"></p>
+        <div class="form-group">
           <label>سرعة الكتابة التدريجية (مللي ثانية لكل حرف)</label>
-          <input id="typingSpeedInput" type="number" min="5" max="60" value="15" />
+          <input type="number" id="typingSpeedInput" min="5" max="60" value="15" />
         </div>
-        <button class="primary-btn" onclick="saveGeneralSettings()">حفظ الإعدادات</button>
-        <button class="danger-btn" onclick="logout()">تسجيل الخروج</button>
+        <button class="btn" onclick="saveGeneralSettings()">حفظ الإعدادات</button>
+        <button class="btn btn-danger" onclick="logout()">تسجيل الخروج</button>
       </div>
 
-      <div id="tab-dev" style="display:none;">
-        <div class="field">
+      <div id="tab-dev" class="hidden">
+        <div class="form-group">
           <label>تعليمات النظام (System Prompt)</label>
           <textarea id="systemPromptInput" rows="4" placeholder="أنت مساعد ذكاء اصطناعي احترافي..."></textarea>
         </div>
-        <button class="primary-btn" onclick="saveDevSettings()">حفظ تعليمات المطور</button>
+        <button class="btn" onclick="saveDevSettings()">حفظ تعليمات المطور</button>
       </div>
 
-      <div id="tab-members" style="display:none;">
-        <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">
-          إدارة الأعضاء والرتب (Owner / Admin / Member) — يتم تسجيل الاسم والبريد وتاريخ الدخول بدون حفظ كلمات المرور كنص واضح.
+      <div id="tab-members" class="hidden">
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">
+          إدارة الأعضاء والرتب (Owner / Admin / Member) — يتم تسجيل الاسم والبريد وتاريخ آخر دخول بدون تخزين كلمات المرور كنص واضح.
         </p>
         <div id="membersLogContainer"></div>
       </div>
-    </div>
-  </div>
-
-  <!-- صفحة تسجيل الدخول المستقلة -->
-  <div id="authModal" class="modal-overlay">
-    <div class="modal">
-      <h2 style="margin-bottom:6px;">تسجيل الدخول إلى indom</h2>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">أدخل بياناتك للمتابعة</p>
-      <form onsubmit="handleLogin(event)">
-        <div class="field">
-          <label>الاسم</label>
-          <input id="authName" type="text" required placeholder="اسم المستخدم" />
-        </div>
-        <div class="field">
-          <label>البريد الإلكتروني</label>
-          <input id="authEmail" type="email" required placeholder="name@example.com" />
-        </div>
-        <div class="field">
-          <label>كلمة المرور</label>
-          <input id="authPassword" type="password" required placeholder="••••••••" />
-        </div>
-        <button type="submit" class="primary-btn">دخول</button>
-      </form>
     </div>
   </div>
 
@@ -591,37 +355,44 @@
     let history = [];
     let pendingFiles = [];
 
-    // ===== إدارة المستخدمين والسجل =====
-    function getUsersLog() {
-      try {
-        return JSON.parse(localStorage.getItem('indom_users_log') || '[]');
-      } catch {
-        return [];
-      }
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2200);
     }
 
+    // ===== Auth & Users Log =====
+    function getUsersLog() {
+      try { return JSON.parse(localStorage.getItem('indom_users_log') || '[]'); }
+      catch { return []; }
+    }
     function saveUsersLog(users) {
       localStorage.setItem('indom_users_log', JSON.stringify(users));
     }
-
     function getCurrentUser() {
-      try {
-        return JSON.parse(localStorage.getItem('indom_current_user') || 'null');
-      } catch {
-        return null;
-      }
+      try { return JSON.parse(localStorage.getItem('indom_current_user') || 'null'); }
+      catch { return null; }
+    }
+
+    function switchAuthTab(tab) {
+      document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+      document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+      document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+      document.getElementById('authMsg').textContent = '';
     }
 
     function applyUserUI(user) {
-      const app = document.getElementById('mainApp');
-      const authModal = document.getElementById('authModal');
+      const auth = document.getElementById('authScreen');
+      const app = document.getElementById('appScreen');
       if (!user) {
-        authModal.classList.add('open');
-        if (app) app.style.display = 'none';
+        auth.classList.remove('hidden');
+        app.classList.add('hidden');
         return;
       }
-      authModal.classList.remove('open');
-      if (app) app.style.display = 'flex';
+      auth.classList.add('hidden');
+      app.classList.remove('hidden');
       document.getElementById('headerRole').textContent = user.role;
       document.getElementById('settingsRole').textContent = user.role;
       document.getElementById('loggedUserInfo').textContent = `أنت مسجل دخولك باسم: ${user.name} (${user.role})`;
@@ -629,17 +400,44 @@
 
     function handleLogin(e) {
       e.preventDefault();
-      const name = document.getElementById('authName').value.trim();
-      const email = document.getElementById('authEmail').value.trim().toLowerCase();
-      if (!name || !email) return;
+      const name = document.getElementById('loginUser').value.trim();
+      if (!name) return;
 
       const users = getUsersLog();
-      let user = users.find(u => u.email === email);
+      let user = users.find(u => u.name.toLowerCase() === name.toLowerCase());
       const now = new Date().toLocaleString('ar-SA');
 
       if (user) {
-        user.name = name;
         user.lastLogin = now;
+      } else {
+        const role = users.length === 0 ? 'Owner' : 'Member';
+        user = { name, email: 'غير مضاف', role, joinedAt: now, lastLogin: now };
+        users.push(user);
+      }
+
+      saveUsersLog(users);
+      localStorage.setItem('indom_current_user', JSON.stringify(user));
+      applyUserUI(user);
+      renderMembersLog();
+      showToast(`أهلاً بك يا ${user.name}`);
+    }
+
+    function handleRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById('regUser').value.trim();
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      if (!name || !email) return;
+
+      const users = getUsersLog();
+      const existing = users.find(u => u.email === email || u.name.toLowerCase() === name.toLowerCase());
+      const now = new Date().toLocaleString('ar-SA');
+
+      let user;
+      if (existing) {
+        existing.name = name;
+        existing.email = email;
+        existing.lastLogin = now;
+        user = existing;
       } else {
         const role = users.length === 0 ? 'Owner' : 'Member';
         user = { name, email, role, joinedAt: now, lastLogin: now };
@@ -650,6 +448,7 @@
       localStorage.setItem('indom_current_user', JSON.stringify(user));
       applyUserUI(user);
       renderMembersLog();
+      showToast('تم إنشاء الحساب والدخول بنجاح');
     }
 
     function logout() {
@@ -657,21 +456,31 @@
       localStorage.removeItem('indom_current_user');
       closeSettings();
       applyUserUI(null);
+      showToast('تم تسجيل الخروج');
     }
 
-    function changeRole(email, newRole) {
+    function changeUserRole(index, newRole) {
       const users = getUsersLog();
-      const target = users.find(u => u.email === email);
-      if (!target) return;
-      target.role = newRole;
+      if (!users[index]) return;
+      users[index].role = newRole;
       saveUsersLog(users);
 
       const current = getCurrentUser();
-      if (current && current.email === email) {
+      if (current && current.name === users[index].name) {
         current.role = newRole;
         localStorage.setItem('indom_current_user', JSON.stringify(current));
         applyUserUI(current);
       }
+      renderMembersLog();
+      showToast('تم تحديث الرتبة');
+    }
+
+    function deleteMember(index) {
+      const users = getUsersLog();
+      if (!users[index]) return;
+      if (!confirm(`حذف العضو ${users[index].name}؟`)) return;
+      users.splice(index, 1);
+      saveUsersLog(users);
       renderMembersLog();
     }
 
@@ -679,111 +488,126 @@
       const container = document.getElementById('membersLogContainer');
       const users = getUsersLog();
       if (!users.length) {
-        container.innerHTML = '<p style="color:var(--muted);font-size:13px;text-align:center;">لا يوجد أعضاء مسجلون بعد.</p>';
+        container.innerHTML = '<p style="color:var(--text-muted);font-size:13px;text-align:center;">لا يوجد أعضاء مسجلون بعد.</p>';
         return;
       }
-      container.innerHTML = users.map(u => `
-        <div class="member-card">
-          <div class="member-info">
-            <div class="member-name">${u.name}</div>
-            <div class="member-email">${u.email}</div>
-            <div class="member-date">آخر دخول: ${u.lastLogin || u.joinedAt || '-'}</div>
+      container.innerHTML = users.map((u, idx) => `
+        <div class="user-row">
+          <div class="user-row-info">
+            <strong>${u.name}</strong>
+            <span>${u.email} • آخر دخول: ${u.lastLogin || u.joinedAt || '-'}</span>
           </div>
-          <select class="role-select" onchange="changeRole('${u.email}', this.value)">
-            <option value="Member" ${u.role === 'Member' ? 'selected' : ''}>Member</option>
-            <option value="Admin" ${u.role === 'Admin' ? 'selected' : ''}>Admin</option>
-            <option value="Owner" ${u.role === 'Owner' ? 'selected' : ''}>Owner</option>
-          </select>
+          <div class="user-row-actions">
+            <select onchange="changeUserRole(${idx}, this.value)">
+              <option value="Member" ${u.role === 'Member' ? 'selected' : ''}>Member</option>
+              <option value="Admin" ${u.role === 'Admin' ? 'selected' : ''}>Admin</option>
+              <option value="Owner" ${u.role === 'Owner' ? 'selected' : ''}>Owner</option>
+            </select>
+            <button class="del-user-btn" onclick="deleteMember(${idx})">حذف</button>
+          </div>
         </div>
       `).join('');
     }
 
-    // ===== القائمة الجانبية والإعدادات =====
+    // ===== Sidebar & Settings =====
     function toggleSidebar() {
-      document.getElementById('sidebar').classList.toggle('open');
-      document.getElementById('sidebarOverlay').classList.toggle('open');
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('sidebarOverlay');
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('hidden');
     }
 
     function openSettings(tab = 'general') {
-      document.getElementById('settingsModal').classList.add('open');
+      document.getElementById('settingsModal').classList.remove('hidden');
       document.getElementById('systemPromptInput').value = localStorage.getItem('indom_system_prompt') || '';
       document.getElementById('typingSpeedInput').value = localStorage.getItem('indom_typing_speed') || '15';
-      switchTab(tab);
+      switchSettingsTab(tab);
       renderMembersLog();
     }
 
     function closeSettings() {
-      document.getElementById('settingsModal').classList.remove('open');
+      document.getElementById('settingsModal').classList.add('hidden');
     }
 
-    function switchTab(tab) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-      document.getElementById('tab-general').style.display = tab === 'general' ? 'block' : 'none';
-      document.getElementById('tab-dev').style.display = tab === 'dev' ? 'block' : 'none';
-      document.getElementById('tab-members').style.display = tab === 'members' ? 'block' : 'none';
+    function switchSettingsTab(tab) {
+      document.querySelectorAll('.modal-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.getElementById('tab-general').classList.toggle('hidden', tab !== 'general');
+      document.getElementById('tab-dev').classList.toggle('hidden', tab !== 'dev');
+      document.getElementById('tab-members').classList.toggle('hidden', tab !== 'members');
     }
 
     function saveGeneralSettings() {
       const speed = Math.max(5, Math.min(60, Number(document.getElementById('typingSpeedInput').value) || 15));
       localStorage.setItem('indom_typing_speed', String(speed));
       closeSettings();
+      showToast('تم حفظ الإعدادات');
     }
 
     function saveDevSettings() {
       localStorage.setItem('indom_system_prompt', document.getElementById('systemPromptInput').value.trim());
       closeSettings();
+      showToast('تم حفظ تعليمات المطور');
     }
 
-    // ===== المحركات والمحادثة =====
+    // ===== Engines & Chat =====
     function selectEngine(engine, btn) {
       currentEngine = engine;
       document.querySelectorAll('.engine-pill').forEach(p => p.classList.remove('active'));
       btn.classList.add('active');
     }
 
-    function startNewChat() {
+    function newChat() {
       history = [];
       pendingFiles = [];
+      document.getElementById('attachPreview').innerHTML = '';
       const chat = document.getElementById('chatArea');
-      chat.innerHTML = '';
-      const welcome = document.createElement('div');
-      welcome.id = 'welcomeScreen';
-      welcome.className = 'welcome';
-      welcome.innerHTML = `
-        <h1>أهلاً بك في indom</h1>
-        <p>اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
-        <div class="suggestions">
-          <div class="suggestion-card" onclick="sendSuggestion('ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة')">
-            <h3>تطوير وكتابة الأكواد</h3>
-            <span>ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة</span>
+      chat.innerHTML = `
+        <div id="welcomeBox" class="welcome-box">
+          <h2>أهلاً بك في indom</h2>
+          <p>اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة</p>
+          <div class="suggestions">
+            <div class="sugg-card" onclick="sendSuggestion('ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة')">
+              <h4>تطوير وكتابة الأكواد</h4>
+              <p>ساعدني في كتابة كود نظيف واحترافي واشرح لي كيف يشتغل خطوة بخطوة</p>
+            </div>
+            <div class="sugg-card" onclick="sendSuggestion('لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم')">
+              <h4>تلخيص وتنظيم الأفكار</h4>
+              <p>لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم</p>
+            </div>
           </div>
-          <div class="suggestion-card" onclick="sendSuggestion('لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم')">
-            <h3>تلخيص وتنظيم الأفكار</h3>
-            <span>لخص لي هذه الفكرة أو النص في نقاط واضحة ومرتبة وسهلة الفهم</span>
-          </div>
-        </div>
-      `;
-      chat.appendChild(welcome);
+        </div>`;
     }
 
     function sendSuggestion(text) {
-      document.getElementById('messageInput').value = text;
-      handleSend(new Event('submit'));
+      document.getElementById('chatInput').value = text;
+      handleSend();
     }
 
     function handleFiles(fileList) {
+      const preview = document.getElementById('attachPreview');
       for (const file of fileList) {
         const reader = new FileReader();
         reader.onload = () => {
           const base64 = String(reader.result).split(',')[1] || '';
           pendingFiles.push({ name: file.name, type: file.type, base64 });
+          const chip = document.createElement('div');
+          chip.className = 'preview-chip';
+          chip.innerHTML = `<span>${file.name}</span><button onclick="this.parentElement.remove()">×</button>`;
+          preview.appendChild(chip);
         };
         reader.readAsDataURL(file);
       }
     }
 
+    function handleKeyDown(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSend();
+      }
+    }
+
     function appendMessage(role, text, engineUsed = '') {
-      const welcome = document.getElementById('welcomeScreen');
+      const welcome = document.getElementById('welcomeBox');
       if (welcome) welcome.remove();
 
       const chat = document.getElementById('chatArea');
@@ -791,8 +615,8 @@
       div.className = `msg ${role}`;
 
       if (engineUsed) {
-        const tag = document.createElement('div');
-        tag.className = 'msg-engine';
+        const tag = document.createElement('span');
+        tag.className = 'engine-tag';
         tag.textContent = engineUsed;
         div.appendChild(tag);
       }
@@ -812,23 +636,24 @@
       const chat = document.getElementById('chatArea');
       for (let i = 0; i < text.length; i++) {
         element.textContent += text[i];
-        if (i % 5 === 0) chat.scrollTop = chat.scrollHeight;
+        if (i % 4 === 0) chat.scrollTop = chat.scrollHeight;
         await new Promise(r => setTimeout(r, speed));
       }
       chat.scrollTop = chat.scrollHeight;
     }
 
-    async function handleSend(e) {
-      e.preventDefault();
-      const input = document.getElementById('messageInput');
+    async function handleSend() {
+      const input = document.getElementById('chatInput');
       const sendBtn = document.getElementById('sendBtn');
       const message = input.value.trim();
       if (!message && pendingFiles.length === 0) return;
 
       input.value = '';
       sendBtn.disabled = true;
+      document.getElementById('attachPreview').innerHTML = '';
+
       appendMessage('user', message || '📎 تم إرفاق ملف');
-      const botContent = appendMessage('bot', 'جاري التفكير...');
+      const botContent = appendMessage('assistant', 'جاري التفكير...');
 
       const filesToSend = [...pendingFiles];
       pendingFiles = [];
@@ -850,8 +675,8 @@
         if (!res.ok) throw new Error(data.error || 'تعذر الاتصال بالسيرفر');
 
         if (data.engineUsed) {
-          const tag = document.createElement('div');
-          tag.className = 'msg-engine';
+          const tag = document.createElement('span');
+          tag.className = 'engine-tag';
           tag.textContent = data.engineUsed;
           botContent.parentElement.insertBefore(tag, botContent);
         }
