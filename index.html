@@ -450,9 +450,9 @@
           <label>سرعة الكتابة التدريجية</label>
           <select id="cfgTypingSpeed">
             <option value="instant">فوري (بدون كتابة تدريجية)</option>
-            <option value="ultra">فائق السرعة (موصى به)</option>
+            <option value="ultra">فائق السرعة</option>
             <option value="fast">سريع</option>
-            <option value="normal">سلس</option>
+            <option value="normal">سلس (موصى به)</option>
           </select>
         </div>
         <div class="toggle-row">
@@ -496,7 +496,7 @@
       welcomeTitle: 'أهلاً بك في indom',
       welcomeDesc: 'اختر أحد الاقتراحات بالأسفل أو اكتب سؤالك مباشرة',
       chatPh: 'اكتب رسالتك هنا...',
-      typingSpeed: 'ultra',
+      typingSpeed: 'normal',
       showEngineTag: false,
       showActions: true,
       subtitle: 'سجّل دخولك للوصول إلى منصة الذكاء الاصطناعي',
@@ -949,10 +949,10 @@
         return;
       }
       const config = speedMode === 'normal'
-        ? { chunk: 4, delay: 8 }
+        ? { chunk: 2, delay: 18 }
         : speedMode === 'fast'
-        ? { chunk: 8, delay: 6 }
-        : { chunk: 12, delay: 4 };
+        ? { chunk: 4, delay: 12 }
+        : { chunk: 6, delay: 10 };
 
       let i = 0;
       textSpan.textContent = '';
@@ -1022,7 +1022,7 @@
             message: text || 'حلل هذه الملفات أو الصور المرفقة وأعطني رد مفيد.',
             engine: currentEngine,
             systemPrompt: cfg.systemPrompt || DEFAULT_CONFIG.systemPrompt,
-            history: chatHistory,
+            history: chatHistory.slice(-6),
             files: filesToSend.map(f => ({ name: f.name, type: f.type, base64: f.base64 }))
           })
         });
@@ -1040,7 +1040,7 @@
         loadingText.classList.remove('thinking-pulse');
         const replyText = data.reply || '';
 
-        typeWriterEffect(loadingText, replyText, cfg.typingSpeed || 'ultra', () => {
+        typeWriterEffect(loadingText, replyText, cfg.typingSpeed || 'normal', () => {
           const sources = extractSources(replyText);
           if (sources.length > 0) {
             const sBox = document.createElement('div'); sBox.className = 'sources-box';
