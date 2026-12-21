@@ -423,7 +423,7 @@
             <option value="instant">فوري (بدون كتابة تدريجية)</option>
             <option value="ultra">فائق السرعة</option>
             <option value="fast">سريع</option>
-            <option value="normal">عادي (واضح حرف بحرف)</option>
+            <option value="normal">تدريج سريع وسلس</option>
           </select>
         </div>
         <div class="toggle-row">
@@ -673,7 +673,9 @@
     }
 
     function logout() {
-      sDel('indom_session'); currentUser = null;
+      sDel('indom_session');
+      currentUser = null;
+      newChat();
       closeSettings();
       document.getElementById('sidebar').classList.remove('open');
       document.getElementById('sidebarOverlay').classList.add('hidden');
@@ -806,10 +808,10 @@
         return;
       }
       const config = speedMode === 'normal'
-        ? { chunk: 1, delay: 18 }
+        ? { chunk: 3, delay: 10 }
         : speedMode === 'fast'
-        ? { chunk: 3, delay: 12 }
-        : { chunk: 8, delay: 8 };
+        ? { chunk: 5, delay: 8 }
+        : { chunk: 10, delay: 6 };
 
       let i = 0;
       textSpan.textContent = '';
