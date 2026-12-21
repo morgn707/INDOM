@@ -5,7 +5,7 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 
 // دالة fetch مع مهلة زمنية لتفادي التعليق
-async function fetchWithTimeout(url, options, timeoutMs = 25000) {
+async function fetchWithTimeout(url, options, timeoutMs = 15000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -25,13 +25,14 @@ async function callGroq(message, systemPrompt, history = []) {
       role: 'system',
       content: systemPrompt || 'أنت مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. استخدم الإيموجيات المناسبة باعتدال.'
     },
-    ...history.slice(-8).map((m) => ({
+    ...history.slice(-6).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
     })),
     { role: 'user', content: String(message || '') }
   ];
 
+  const start = Date.now();
   const res = await fetchWithTimeout(
     'https://api.groq.com/openai/v1/chat/completions',
     {
@@ -41,13 +42,13 @@ async function callGroq(message, systemPrompt, history = []) {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+        model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
         messages,
-        temperature: 0.7,
-        max_tokens: 1500
+        temperature: 0.6,
+        max_tokens: 1024
       })
     },
-    20000
+    8000
   );
 
   if (!res.ok) {
@@ -58,11 +59,12 @@ async function callGroq(message, systemPrompt, history = []) {
   const data = await res.json();
   return {
     reply: data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.',
-    engineUsed: 'Groq 🚀'
+    engineUsed: 'Groq 🚀',
+    usedMs: Date.now() - start
   };
 }
 
-// 2. محرك OpenRouter (الموديلات المجانية للنصوص والصور والملفات)
+// 2. محرك OpenRouter (للنصوص والصور والملفات)
 async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف في Vercel');
@@ -99,13 +101,14 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
       role: 'system',
       content: systemPrompt || 'أنت مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. استخدم الإيموجيات المناسبة باعتدال.'
     },
-    ...history.slice(-8).map((m) => ({
+    ...history.slice(-6).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
     })),
     { role: 'user', content: files.length > 0 ? userContent : String(message || '') }
   ];
 
+  const start = Date.now();
   const res = await fetchWithTimeout(
     'https://openrouter.ai/api/v1/chat/completions',
     {
@@ -123,7 +126,7 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
         max_tokens: 1500
       })
     },
-    25000
+    20000
   );
 
   if (!res.ok) {
@@ -134,7 +137,8 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   const data = await res.json();
   return {
     reply: data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.',
-    engineUsed: 'OpenRouter ✦'
+    engineUsed: 'OpenRouter ✦',
+    usedMs: Date.now() - start
   };
 }
 
@@ -164,20 +168,15 @@ app.post('/api/chat', async (req, res) => {
       } catch (e) {
         console.error('OpenRouter failed, falling back to Groq:', e.message);
         result = await callGroq(message, systemPrompt, history);
-      }
-    } else if (engine === 'groq') {
-      try {
-        result = await callGroq(message, systemPrompt, history);
-      } catch (e) {
-        console.error('Groq failed, falling back to OpenRouter:', e.message);
-        result = await callOpenRouter(message, systemPrompt, history);
+        result.fallbackFrom = 'OpenRouter';
       }
     } else {
       try {
         result = await callGroq(message, systemPrompt, history);
       } catch (e) {
-        console.error('Groq failed in auto, falling back to OpenRouter:', e.message);
+        console.error('Groq failed, falling back to OpenRouter:', e.message);
         result = await callOpenRouter(message, systemPrompt, history);
+        result.fallbackFrom = `Groq (${e.message})`;
       }
     }
 
@@ -193,6 +192,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     hasGroq: Boolean(process.env.GROQ_API_KEY),
+    groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
     hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
     openRouterModel: process.env.OPENROUTER_MODEL || 'openrouter/free'
   });
