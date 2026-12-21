@@ -15,8 +15,6 @@ async function fetchWithTimeout(url, options, timeoutMs = 25000) {
   }
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 // 1. محرك Groq (الأسرع للنصوص)
 async function callGroq(message, systemPrompt, history = []) {
   const apiKey = process.env.GROQ_API_KEY;
@@ -64,30 +62,30 @@ async function callGroq(message, systemPrompt, history = []) {
   };
 }
 
-// 2. محرك Gemini (للنصوص، الصور، والملفات)
-async function callGemini(message, systemPrompt, history = [], files = []) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY غير مضاف في Vercel');
+// 2. محرك OpenRouter (الموديلات المجانية للنصوص والصور والملفات)
+async function callOpenRouter(message, systemPrompt, history = [], files = []) {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف في Vercel');
 
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const model = process.env.OPENROUTER_MODEL || 'openrouter/free';
 
-  const userParts = [];
+  const userContent = [];
+  userContent.push({ type: 'text', text: String(message || 'حلل المرفقات وأعطني رد مفيد.') });
+
   if (Array.isArray(files) && files.length > 0) {
     for (const f of files) {
       if (f && f.base64) {
         const mime = f.type || 'application/octet-stream';
-        if (
-          mime.startsWith('image/') ||
-          mime.startsWith('video/') ||
-          mime.startsWith('audio/') ||
-          mime === 'application/pdf'
-        ) {
-          userParts.push({ inlineData: { mimeType: mime, data: f.base64 } });
+        if (mime.startsWith('image/')) {
+          userContent.push({
+            type: 'image_url',
+            image_url: { url: `data:${mime};base64,${f.base64}` }
+          });
         } else {
           try {
             const decodedText = Buffer.from(f.base64, 'base64').toString('utf-8');
-            userParts.push({
+            userContent.push({
+              type: 'text',
               text: `\n[محتوى الملف المرفق: ${f.name || 'file'}]\n${decodedText.slice(0, 15000)}\n`
             });
           } catch (_) {}
@@ -96,67 +94,48 @@ async function callGemini(message, systemPrompt, history = [], files = []) {
     }
   }
 
-  userParts.push({ text: String(message || 'حلل المرفقات وأعطني رد مفيد.') });
-
-  const contents = [
+  const messages = [
+    {
+      role: 'system',
+      content: systemPrompt || 'أنت مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. استخدم الإيموجيات المناسبة باعتدال.'
+    },
     ...history.slice(-8).map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: String(m.content || '') }]
+      role: m.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m.content || '')
     })),
-    { role: 'user', parts: userParts }
+    { role: 'user', content: files.length > 0 ? userContent : String(message || '') }
   ];
 
-  const payload = {
-    systemInstruction: {
-      parts: [
-        {
-          text: systemPrompt || 'أنت مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. استخدم الإيموجيات المناسبة باعتدال.'
-        }
-      ]
+  const res = await fetchWithTimeout(
+    'https://openrouter.ai/api/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://indom-ai.vercel.app',
+        'X-Title': 'indom AI'
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.7,
+        max_tokens: 1500
+      })
     },
-    contents
-  };
+    25000
+  );
 
-  let lastError = null;
-  const maxAttempts = files.length > 0 ? 2 : 1;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const res = await fetchWithTimeout(
-        url,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        },
-        files.length > 0 ? 25000 : 12000
-      );
-
-      if (res.ok) {
-        const data = await res.json();
-        return {
-          reply: data.candidates?.[0]?.content?.parts?.[0]?.text || 'لم أتمكن من توليد رد.',
-          engineUsed: 'Gemini ✦'
-        };
-      }
-
-      const errText = await res.text();
-      lastError = new Error(`Gemini Error ${res.status}: ${errText}`);
-
-      if ((res.status === 503 || res.status === 429) && attempt < maxAttempts) {
-        await sleep(1000);
-        continue;
-      }
-      throw lastError;
-    } catch (err) {
-      lastError = err;
-      if (attempt < maxAttempts) {
-        await sleep(1000);
-        continue;
-      }
-    }
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`OpenRouter Error ${res.status}: ${err}`);
   }
 
-  throw lastError || new Error('تعذر الاتصال بمحرك Gemini حالياً');
+  const data = await res.json();
+  return {
+    reply: data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.',
+    engineUsed: 'OpenRouter ✦'
+  };
 }
 
 // مسار المحادثة الرئيسي
@@ -178,27 +157,27 @@ app.post('/api/chat', async (req, res) => {
     let result;
 
     if (hasFiles) {
-      result = await callGemini(message, systemPrompt, history, files);
-    } else if (engine === 'gemini') {
+      result = await callOpenRouter(message, systemPrompt, history, files);
+    } else if (engine === 'gemini' || engine === 'openrouter') {
       try {
-        result = await callGemini(message, systemPrompt, history);
+        result = await callOpenRouter(message, systemPrompt, history);
       } catch (e) {
-        console.error('Gemini failed, falling back to Groq:', e.message);
+        console.error('OpenRouter failed, falling back to Groq:', e.message);
         result = await callGroq(message, systemPrompt, history);
       }
     } else if (engine === 'groq') {
       try {
         result = await callGroq(message, systemPrompt, history);
       } catch (e) {
-        console.error('Groq failed, falling back to Gemini:', e.message);
-        result = await callGemini(message, systemPrompt, history);
+        console.error('Groq failed, falling back to OpenRouter:', e.message);
+        result = await callOpenRouter(message, systemPrompt, history);
       }
     } else {
       try {
         result = await callGroq(message, systemPrompt, history);
       } catch (e) {
-        console.error('Groq failed in auto, falling back to Gemini:', e.message);
-        result = await callGemini(message, systemPrompt, history);
+        console.error('Groq failed in auto, falling back to OpenRouter:', e.message);
+        result = await callOpenRouter(message, systemPrompt, history);
       }
     }
 
@@ -214,7 +193,8 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     hasGroq: Boolean(process.env.GROQ_API_KEY),
-    hasGemini: Boolean(process.env.GEMINI_API_KEY)
+    hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
+    openRouterModel: process.env.OPENROUTER_MODEL || 'openrouter/free'
   });
 });
 
