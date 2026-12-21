@@ -5,7 +5,7 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 
 // دالة fetch مع مهلة زمنية لتفادي التعليق
-async function fetchWithTimeout(url, options, timeoutMs = 15000) {
+async function fetchWithTimeout(url, options, timeoutMs = 20000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -15,15 +15,18 @@ async function fetchWithTimeout(url, options, timeoutMs = 15000) {
   }
 }
 
+const DEFAULT_SYSTEM_PROMPT =
+  'أنت indom (إندوم)، مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. لا تذكر اسم أي شركة أو نموذج آخر، وعرّف عن نفسك دائماً باسم indom. استخدم الإيموجيات المناسبة باعتدال.';
+
 // 1. محرك Groq (الأساسي والأسرع للنصوص)
-async function callGroq(message, systemPrompt, history = [], timeoutMs = 4500) {
+async function callGroq(message, systemPrompt, history = []) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY غير مضاف في Vercel');
 
   const messages = [
     {
       role: 'system',
-      content: systemPrompt || 'أنت مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. استخدم الإيموجيات المناسبة باعتدال.'
+      content: systemPrompt || DEFAULT_SYSTEM_PROMPT
     },
     ...history.slice(-6).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
@@ -48,7 +51,7 @@ async function callGroq(message, systemPrompt, history = [], timeoutMs = 4500) {
         max_tokens: 1024
       })
     },
-    timeoutMs
+    15000
   );
 
   if (!res.ok) {
@@ -59,12 +62,12 @@ async function callGroq(message, systemPrompt, history = [], timeoutMs = 4500) {
   const data = await res.json();
   return {
     reply: data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.',
-    engineUsed: 'indom Turbo ⚡',
+    engineUsed: 'Groq 🚀',
     usedMs: Date.now() - start
   };
 }
 
-// 2. محرك OpenRouter (للصور والملفات وكخيار احتياطي سريع)
+// 2. محرك OpenRouter (للصور والملفات وكخيار اختياري أو احتياطي)
 async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف في Vercel');
@@ -99,7 +102,7 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   const messages = [
     {
       role: 'system',
-      content: systemPrompt || 'أنت مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. استخدم الإيموجيات المناسبة باعتدال.'
+      content: systemPrompt || DEFAULT_SYSTEM_PROMPT
     },
     ...history.slice(-6).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
@@ -137,16 +140,17 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   const data = await res.json();
   return {
     reply: data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.',
-    engineUsed: 'indom Pro ✦',
+    engineUsed: 'OpenRouter ✦',
     usedMs: Date.now() - start
   };
 }
 
-// مسار المحادثة الموحّد (Smart Routing)
+// مسار المحادثة الرئيسي
 app.post('/api/chat', async (req, res) => {
   try {
     const {
       message = '',
+      engine = 'groq',
       systemPrompt = '',
       history = [],
       files = []
@@ -159,15 +163,20 @@ app.post('/api/chat', async (req, res) => {
 
     let result;
 
-    // إذا فيها صور أو ملفات تروح مباشرة لـ OpenRouter
     if (hasFiles) {
       result = await callOpenRouter(message, systemPrompt, history, files);
-    } else {
-      // للرسائل النصية: Groq أولاً بمهلة قصيرة 4.5 ثواني، ولو فشل أو تأخر يحوّل فوراً لـ OpenRouter
+    } else if (engine === 'openrouter' || engine === 'gemini') {
       try {
-        result = await callGroq(message, systemPrompt, history, 4500);
+        result = await callOpenRouter(message, systemPrompt, history);
       } catch (e) {
-        console.error('Groq failed or timed out, falling back to OpenRouter:', e.message);
+        console.error('OpenRouter failed, falling back to Groq:', e.message);
+        result = await callGroq(message, systemPrompt, history);
+      }
+    } else {
+      try {
+        result = await callGroq(message, systemPrompt, history);
+      } catch (e) {
+        console.error('Groq failed, falling back to OpenRouter:', e.message);
         result = await callOpenRouter(message, systemPrompt, history);
       }
     }
@@ -183,7 +192,6 @@ app.post('/api/chat', async (req, res) => {
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
-    mode: 'unified-turbo',
     hasGroq: Boolean(process.env.GROQ_API_KEY),
     groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
     hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
