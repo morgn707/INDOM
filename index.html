@@ -32,7 +32,7 @@
     }
 
     .app {
-      display: flex;
+      display: none;
       flex-direction: column;
       height: 100dvh;
       max-width: 900px;
@@ -319,7 +319,7 @@
       margin-top: auto;
     }
 
-    /* ===== النوافذ المنبثقة (الإعدادات وتسجيل الدخول) ===== */
+    /* ===== النوافذ المنبثقة (الإعدادات) ===== */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -332,6 +332,12 @@
     }
     .modal-overlay.open { display: flex; }
 
+    /* ===== شاشة تسجيل الدخول المستقلة ===== */
+    #authModal {
+      background: var(--bg);
+      z-index: 2000;
+    }
+
     .modal {
       width: 100%;
       max-width: 440px;
@@ -340,7 +346,7 @@
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 18px;
+      padding: 20px;
     }
 
     .modal-header {
@@ -451,7 +457,7 @@
   </style>
 </head>
 <body>
-  <div class="app">
+  <div class="app" id="mainApp">
     <header>
       <div class="header-right">
         <button class="icon-btn menu" onclick="toggleSidebar()" title="القائمة">☰</button>
@@ -557,15 +563,15 @@
     </div>
   </div>
 
-  <!-- نافذة تسجيل الدخول -->
+  <!-- صفحة تسجيل الدخول المستقلة -->
   <div id="authModal" class="modal-overlay">
     <div class="modal">
       <h2 style="margin-bottom:6px;">تسجيل الدخول إلى indom</h2>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">أدخل اسمك وبريدك الإلكتروني للمتابعة</p>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">أدخل بياناتك للمتابعة</p>
       <form onsubmit="handleLogin(event)">
         <div class="field">
           <label>الاسم</label>
-          <input id="authName" type="text" required placeholder="مثال: فرج" />
+          <input id="authName" type="text" required placeholder="اسم المستخدم" />
         </div>
         <div class="field">
           <label>البريد الإلكتروني</label>
@@ -581,7 +587,6 @@
   </div>
 
   <script>
-    // الحالة العامة
     let currentEngine = 'auto';
     let history = [];
     let pendingFiles = [];
@@ -608,11 +613,15 @@
     }
 
     function applyUserUI(user) {
+      const app = document.getElementById('mainApp');
+      const authModal = document.getElementById('authModal');
       if (!user) {
-        document.getElementById('authModal').classList.add('open');
+        authModal.classList.add('open');
+        if (app) app.style.display = 'none';
         return;
       }
-      document.getElementById('authModal').classList.remove('open');
+      authModal.classList.remove('open');
+      if (app) app.style.display = 'flex';
       document.getElementById('headerRole').textContent = user.role;
       document.getElementById('settingsRole').textContent = user.role;
       document.getElementById('loggedUserInfo').textContent = `أنت مسجل دخولك باسم: ${user.name} (${user.role})`;
@@ -632,7 +641,6 @@
         user.name = name;
         user.lastLogin = now;
       } else {
-        // أول مستخدم يسجل يحصل على رتبة Owner تلقائياً
         const role = users.length === 0 ? 'Owner' : 'Member';
         user = { name, email, role, joinedAt: now, lastLogin: now };
         users.push(user);
@@ -798,7 +806,6 @@
       return content;
     }
 
-    // الكتابة التدريجية السلسة (Typewriter)
     async function typeText(element, text) {
       const speed = Number(localStorage.getItem('indom_typing_speed') || 15);
       element.textContent = '';
@@ -860,7 +867,6 @@
       }
     }
 
-    // تشغيل الواجهة عند فتح الموقع
     applyUserUI(getCurrentUser());
   </script>
 </body>
