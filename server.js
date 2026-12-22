@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -23,12 +24,9 @@ const FALLBACK_PERMISSIONS_SCHEMA = {
 function sanitizeReplyText(text) {
   if (!text) return 'لم أتمكن من توليد رد.';
   return String(text)
-    // إزالة الأحرف الصينية واليابانية والكورية الشاردة
     .replace(/[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]+/g, '')
-    // إزالة الحروف اللاتينية الملتصقة مباشرة وسط أو نهاية كلمة عربية
     .replace(/([\u0600-\u06FF])[A-Za-z]{2,}(?=[\s\.,،؛:!؟"']|$)/g, '$1')
     .replace(/(^|[\s\.,،؛:!؟"'])[A-Za-z]{2,}([\u0600-\u06FF])/g, '$1$2')
-    // تنظيف المسافات الزائدة الناتجة عن الحذف
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -51,6 +49,13 @@ function fetchWithTimeout(url, options, timeoutMs = 20000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 async function callGroq(message, systemPrompt, history = []) {
@@ -172,6 +177,40 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   };
 }
 
+app.post('/api/auth/login', (req, res) => {
+  const { identifier = '', password = '' } = req.body || {};
+  const id = String(identifier).trim().toLowerCase();
+
+  const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  const ownerName = (process.env.OWNER_NAME || 'فرج').trim();
+  const ownerPass = process.env.OWNER_PASSWORD || '';
+  const authSecret = process.env.AUTH_SECRET || '';
+
+  if (!ownerEmail || !ownerPass || !authSecret) {
+    return res.status(503).json({ error: 'إعدادات الدخول غير مهيأة في السيرفر' });
+  }
+
+  const idMatches = id === ownerEmail || id === ownerName.toLowerCase();
+  if (!idMatches || !safeEqual(password, ownerPass)) {
+    return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
+  }
+
+  const tokenPayload = Buffer.from(
+    JSON.stringify({ sub: ownerEmail, role: 'Owner', exp: Date.now() + 86400000 })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', authSecret).update(tokenPayload).digest('base64url');
+
+  return res.json({
+    id: 'owner-1',
+    name: ownerName,
+    email: ownerEmail,
+    role: 'Owner',
+    priority: 100,
+    lastLogin: new Date().toISOString(),
+    token: `${tokenPayload}.${sig}`
+  });
+});
+
 app.get('/api/permissions', (req, res) => {
   res.json(loadPermissionsSchema());
 });
@@ -207,7 +246,7 @@ app.post('/api/rbac/check', (req, res) => {
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const { message = '', engine = 'groq', systemPrompt = '', history = [], files = [] } = req.body;
+    const { message = '', engine = 'groq', systemPrompt = '', history = [], files = [] } = req.body || {};
     const hasFiles = Array.isArray(files) && files.length > 0;
     if (!message && !hasFiles) {
       return res.status(400).json({ error: 'الرسالة فارغة' });
@@ -247,6 +286,7 @@ app.get('/api/health', (req, res) => {
     groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
     hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
     openRouterModel: process.env.OPENROUTER_MODEL || 'openrouter/free',
+    hasAuthConfig: Boolean(process.env.OWNER_EMAIL && process.env.OWNER_PASSWORD && process.env.AUTH_SECRET),
     permissionsCount: schema.meta?.totalPermissions || 0
   });
 });
