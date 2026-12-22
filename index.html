@@ -411,7 +411,6 @@
     </form>
   </section>
 
-  <!-- درج الصلاحيات وإعدادات المطور -->
   <div id="settingsDrawer" class="drawer hidden">
     <div class="drawer-card">
       <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -447,7 +446,6 @@
     </div>
   </div>
 
-  <!-- درج اللوق وإدارة الرتب -->
   <div id="logsDrawer" class="drawer hidden">
     <div class="drawer-card">
       <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -488,6 +486,7 @@
     let liveCallActive = false;
     let currentAudioEl = null;
     let voicesCache = [];
+    let audioCtx = null;
 
     const tabLogin = document.getElementById('tabLogin');
     const tabRegister = document.getElementById('tabRegister');
@@ -544,6 +543,17 @@
       window.speechSynthesis.onvoiceschanged = refreshVoices;
     }
 
+    function unlockAudio() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) {
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        }
+      } catch (_) {}
+      if ('speechSynthesis' in window) refreshVoices();
+    }
+
     voiceGenderSelect.value = localStorage.getItem(VOICE_KEY) || 'female';
     voiceGenderSelect.addEventListener('change', () => {
       localStorage.setItem(VOICE_KEY, voiceGenderSelect.value);
@@ -574,6 +584,7 @@
     }
 
     liveVoiceBtn.addEventListener('click', () => {
+      unlockAudio();
       liveCallActive = !liveCallActive;
       updateLiveVoiceButton();
       if (liveCallActive) {
@@ -627,7 +638,7 @@
       return (clean.match(/[^.!?؟\n]+[.!?؟\n]?/g) || [clean]).map((p) => p.trim()).filter(Boolean).slice(0, 12);
     }
 
-    async function speakWithServerFallback(text, gender) {
+    async function speakWithEngine(text, gender) {
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
@@ -674,8 +685,9 @@
       const chunks = splitForSpeech(text);
       if (!chunks.length) { if (onDone) onDone(); return; }
       stopAllAudio();
+      unlockAudio();
 
-      speakWithServerFallback(chunks.join(' '), mode).then((played) => {
+      speakWithEngine(chunks.join(' '), mode).then((played) => {
         if (played) { if (onDone) onDone(); return; }
         runBrowserSpeech(chunks, mode, pickVoice(mode), onDone);
       });
@@ -688,6 +700,7 @@
     }
 
     function startSpeechRecognition(autoSend = false) {
+      unlockAudio();
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
         appendAssistantTyped('المتصفح الحالي لا يدعم الإملاء الصوتي المباشر؛ استخدم ميكروفون الكيبورد.', false);
@@ -735,7 +748,6 @@
       return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
     }
 
-    // حفظ الجلسة في localStorage حتى يضغط المستخدم خروج صراحة
     function saveSession(data) {
       session = data;
       if (data) localStorage.setItem(SESSION_KEY, JSON.stringify(data));
@@ -1083,6 +1095,7 @@
       const message = messageInput.value.trim();
       if (!message && attachedFiles.length === 0) return;
 
+      unlockAudio();
       appendUserMessage(message || 'مرفق للتحليل');
       messageInput.value = '';
 
@@ -1090,7 +1103,8 @@
         message,
         systemPrompt: localStorage.getItem(PROMPT_KEY) || '',
         history,
-        files: attachedFiles
+        files: attachedFiles,
+        voiceGender: voiceGenderSelect.value
       };
 
       attachedFiles = [];
