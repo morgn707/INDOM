@@ -118,6 +118,7 @@
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
     .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .btn-live { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.45); }
     .error-text { color: #fca5a5; font-size: 13px; margin: 10px 0 0; min-height: 18px; }
 
     .app-shell { height: 100dvh; display: flex; flex-direction: column; }
@@ -340,7 +341,9 @@
     </header>
 
     <div class="toolbar">
-      <span class="status-pill">محرك indom • ذاكرة ذكية</span>
+      <button id="liveVoiceBtn" class="btn btn-ghost" type="button" style="padding: 6px 10px; font-size: 13px;">
+        مكالمة صوتية: مغلقة
+      </button>
 
       <select id="voiceGenderSelect" title="صوت المساعد">
         <option value="female">صوت: أنثى</option>
@@ -358,7 +361,7 @@
 
     <main id="chatArea" class="chat-area">
       <div class="msg assistant">
-        أهلاً بك في <strong>indom</strong>. ابدأ محادثتك أو أرفق ملفاً للتحليل.
+        أهلاً بك في <strong>indom</strong>. ابدأ محادثتك أو فعّل <strong>مكالمة صوتية</strong> للتحدث والرد مباشرة.
       </div>
     </main>
 
@@ -427,6 +430,7 @@
     let typeTimer = null;
     let recognition = null;
     let isListening = false;
+    let liveCallActive = false;
 
     const tabLogin = document.getElementById('tabLogin');
     const tabRegister = document.getElementById('tabRegister');
@@ -442,6 +446,7 @@
     const appShell = document.getElementById('appShell');
     const userBadge = document.getElementById('userBadge');
     const logoutBtn = document.getElementById('logoutBtn');
+    const liveVoiceBtn = document.getElementById('liveVoiceBtn');
     const voiceGenderSelect = document.getElementById('voiceGenderSelect');
     const fileInput = document.getElementById('fileInput');
     const micBtn = document.getElementById('micBtn');
@@ -468,6 +473,26 @@
       if (voiceGenderSelect.value === 'off' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     });
 
+    function updateLiveVoiceButton() {
+      liveVoiceBtn.className = liveCallActive ? 'btn btn-live' : 'btn btn-ghost';
+      liveVoiceBtn.textContent = liveCallActive ? 'مكالمة صوتية: نشطة' : 'مكالمة صوتية: مغلقة';
+    }
+
+    liveVoiceBtn.addEventListener('click', () => {
+      liveCallActive = !liveCallActive;
+      updateLiveVoiceButton();
+      if (liveCallActive) {
+        if (voiceGenderSelect.value === 'off') {
+          voiceGenderSelect.value = 'female';
+          localStorage.setItem(VOICE_KEY, 'female');
+        }
+        startSpeechRecognition(true);
+      } else {
+        stopSpeechRecognition();
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      }
+    });
+
     function setSendButtonMode(generating) {
       isGenerating = generating;
       if (generating) {
@@ -483,11 +508,9 @@
 
     sendOrStopBtn.addEventListener('click', () => {
       if (isGenerating) {
-        if (typeTimer) {
-          clearInterval(typeTimer);
-          typeTimer = null;
-        }
+        if (typeTimer) { clearInterval(typeTimer); typeTimer = null; }
         if (activeAbortController) activeAbortController.abort();
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         setSendButtonMode(false);
       }
     });
@@ -504,17 +527,101 @@
       return pool.find((v) => hints.some((h) => (v.name || '').toLowerCase().includes(h))) || pool[0];
     }
 
-    function speakText(text) {
+    function splitForSpeech(text) {
+      const clean = String(text || '')
+        .replace(/[*#_`~]/g, '')
+        .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+        .trim();
+      if (!clean) return [];
+      const parts = clean.match(/[^.!?؟\n]+[.!?؟\n]?/g) || [clean];
+      return parts.map((p) => p.trim()).filter(Boolean).slice(0, 12);
+    }
+
+    function speakText(text, onDone) {
       const mode = voiceGenderSelect.value;
-      if (mode === 'off' || !('speechSynthesis' in window)) return;
+      if (mode === 'off' || !('speechSynthesis' in window)) {
+        if (onDone) onDone();
+        return;
+      }
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(String(text || ''));
-      utter.lang = 'ar-SA';
-      utter.pitch = mode === 'male' ? 0.85 : 1.15;
-      utter.rate = 1.0;
+      const chunks = splitForSpeech(text);
+      if (!chunks.length) {
+        if (onDone) onDone();
+        return;
+      }
       const voice = pickVoice(mode);
-      if (voice) utter.voice = voice;
-      window.speechSynthesis.speak(utter);
+      let idx = 0;
+      const speakNext = () => {
+        if (idx >= chunks.length) {
+          if (onDone) onDone();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+        utter.lang = 'ar-SA';
+        utter.pitch = mode === 'male' ? 0.85 : 1.15;
+        utter.rate = 1.02;
+        if (voice) utter.voice = voice;
+        utter.onend = speakNext;
+        utter.onerror = speakNext;
+        window.speechSynthesis.speak(utter);
+      };
+      speakNext();
+    }
+
+    function stopSpeechRecognition() {
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      isListening = false;
+      micBtn.classList.remove('recording');
+    }
+
+    function startSpeechRecognition(autoSend = false) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        appendAssistantTyped('المتصفح الحالي لا يدعم الإملاء الصوتي المباشر؛ استخدم ميكروفون الكيبورد.', false);
+        liveCallActive = false;
+        updateLiveVoiceButton();
+        return;
+      }
+      if (isListening) {
+        stopSpeechRecognition();
+        return;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+      recognition = new SpeechRec();
+      recognition.lang = 'ar-SA';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        isListening = true;
+        micBtn.classList.add('recording');
+      };
+
+      recognition.onresult = (event) => {
+        const transcript = (event.results?.[0]?.[0]?.transcript || '').trim();
+        if (!transcript) return;
+        messageInput.value = transcript;
+        if (autoSend || liveCallActive) {
+          chatForm.requestSubmit();
+        }
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        micBtn.classList.remove('recording');
+      };
+
+      recognition.onerror = () => {
+        isListening = false;
+        micBtn.classList.remove('recording');
+      };
+
+      try {
+        recognition.start();
+      } catch (_) {}
     }
 
     function setAuthTab(mode) {
@@ -643,7 +750,7 @@
 
     function renderPermissions() {
       if (!permissionsSchema) return;
-      const total = permissionsSchema.meta?.totalPermissions ?? 54;
+      const total = permissionsSchema.meta?.totalPermissions ?? 72;
       const roleDef = permissionsSchema.roles?.[session?.role] || {};
       permissionsSummary.textContent = `الرتبة: ${roleDef.label || session?.role || 'Member'} | إجمالي الصلاحيات: ${total}`;
 
@@ -664,6 +771,7 @@
       appShell.classList.remove('hidden');
       userBadge.textContent = `${session.username || session.name || 'مستخدم'} • ${session.role}`;
       systemPromptInput.value = localStorage.getItem(PROMPT_KEY) || '';
+      updateLiveVoiceButton();
 
       const canEditPrompt = await canDo('system.prompt.edit');
       systemPromptInput.disabled = !canEditPrompt;
@@ -741,6 +849,9 @@
     });
 
     logoutBtn.addEventListener('click', () => {
+      liveCallActive = false;
+      updateLiveVoiceButton();
+      stopSpeechRecognition();
       saveSession(null);
       history = [];
       attachedFiles = [];
@@ -751,31 +862,7 @@
       setAuthTab('login');
     });
 
-    micBtn.addEventListener('click', () => {
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        appendAssistantTyped('المتصفح الحالي لا يدعم الإملاء الصوتي المباشر؛ استخدم ميكروفون الكيبورد.', false);
-        return;
-      }
-      if (isListening && recognition) {
-        recognition.stop();
-        return;
-      }
-      recognition = new SpeechRec();
-      recognition.lang = 'ar-SA';
-      recognition.interimResults = false;
-      recognition.onstart = () => { isListening = true; micBtn.classList.add('recording'); };
-      recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript || '';
-        if (transcript) {
-          messageInput.value = messageInput.value ? `${messageInput.value} ${transcript}` : transcript;
-          messageInput.focus();
-        }
-      };
-      recognition.onend = () => { isListening = false; micBtn.classList.remove('recording'); };
-      recognition.onerror = () => { isListening = false; micBtn.classList.remove('recording'); };
-      recognition.start();
-    });
+    micBtn.addEventListener('click', () => startSpeechRecognition(true));
 
     fileInput.addEventListener('change', async () => {
       attachedFiles = [];
@@ -852,7 +939,12 @@
 
         history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
         await appendAssistantTyped(data.reply, true);
-        speakText(data.reply);
+
+        speakText(data.reply, () => {
+          if (liveCallActive && !isGenerating) {
+            startSpeechRecognition(true);
+          }
+        });
       } catch (err) {
         if (err.name === 'AbortError') {
           await appendAssistantTyped('تم إيقاف الرد.', false);
