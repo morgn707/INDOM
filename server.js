@@ -7,7 +7,7 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 
 const DEFAULT_SYSTEM_PROMPT =
-  'أنت indom (إندوم)، مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. لا تذكر اسم أي شركة أو نموذج آخر، وعرّف عن نفسك دائماً باسم indom. اكتب باللغة العربية بوضوح ولا تدمج حروفاً لاتينية داخل الكلمات العربية أو تضيف رموزاً من لغات أخرى مثل الصينية أو اليابانية أو الكورية. استخدم الإيموجيات المناسبة باعتدال.';
+  'أنت indom (إندوم)، مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. لا تذكر اسم أي شركة أو نموذج آخر، وعرّف عن نفسك دائماً باسم indom. اكتب باللغة العربية بوضوح واختصار ذكي ولا تدمج حروفاً لاتينية داخل الكلمات العربية أو تضيف رموزاً من لغات أخرى مثل الصينية أو اليابانية أو الكورية. استخدم الإيموجيات المناسبة باعتدال.';
 
 const FALLBACK_PERMISSIONS_SCHEMA = {
   version: 2,
@@ -66,57 +66,8 @@ function recordAuditEvent(evt) {
   try {
     const logs = loadAuditLogs();
     logs.unshift({
-      id: `evt-${crypto.randomBytes(4).toString('hex')}`,
-      userId: evt.userId || 'unknown',
-      username: evt.username || 'مستخدم',
-      email: evt.email || '',
-      role: evt.role || 'Member',
-      action: evt.action || 'login',
-      at: new Date().toISOString()
-    });
-    auditLogs = logs.slice(0, 300);
-    writeJsonSafe(AUDIT_FILE, auditLogs);
-  } catch (_) {}
-}
-
-function loadIndomMemory() {
-  const parsed = readJsonSafe(MEMORY_FILE, indomMemoryStore);
-  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-    indomMemoryStore = parsed;
-  }
-  return indomMemoryStore || {};
-}
-
-function saveIndomMemory() {
-  writeJsonSafe(MEMORY_FILE, indomMemoryStore);
-}
-
-function updateUserMemory(userKey, userMessage, assistantReply) {
-  try {
-    const store = loadIndomMemory();
-    const entry = store[userKey] || { facts: [], summary: '', turns: 0, updatedAt: '' };
-    const cleanMsg = String(userMessage || '').trim();
-    if (cleanMsg.length >= 6 && cleanMsg.length <= 240 && !entry.facts.includes(cleanMsg)) {
-      entry.facts.push(cleanMsg);
-      if (entry.facts.length > 80) entry.facts = entry.facts.slice(-80);
-    }
-    const snippet = `س: ${cleanMsg.slice(0, 120)} | ج: ${String(assistantReply || '').slice(0, 160)}`;
-    entry.summary = `${entry.summary ? entry.summary + '\n' : ''}${snippet}`.slice(-2500);
-    entry.turns += 1;
-    entry.updatedAt = new Date().toISOString();
-    store[userKey] = entry;
-    indomMemoryStore = store;
-    saveIndomMemory();
-  } catch (_) {}
-}
-
-function buildMemoryContext(userKey) {
-  try {
-    const store = loadIndomMemory();
-    const entry = store[userKey];
-    if (!entry || (!entry.facts?.length && !entry.summary)) return '';
-    const factsText = (entry.facts || []).slice(-15).map((f) => `- ${f}`).join('\n');
-    return `\n[ذاكرة indom الدائمة للمستخدم]\nنقاط محفوظة:\n${factsText}\nملخص سابق:\n${String(entry.summary || '').slice(-900)}`;
+      id: `evt-${crypto.randomBytes(4).toString('hex')}`, userId: evt.userId \vert{}\vert{} 'unknown', username: evt.username \vert{}\vert{} 'مستخدم', email: evt.email \vert{}\vert{} '', role: evt.role \vert{}\vert{} 'Member', action: evt.action \vert{}\vert{} 'login', at: new Date().toISOString() }); auditLogs = logs.slice(0, 300); writeJsonSafe(AUDIT_FILE, auditLogs); } catch (_) {} }  function loadIndomMemory() { const parsed = readJsonSafe(MEMORY_FILE, indomMemoryStore); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) { indomMemoryStore = parsed; } return indomMemoryStore \vert{}\vert{} {}; }  function saveIndomMemory() { writeJsonSafe(MEMORY_FILE, indomMemoryStore); }  function updateUserMemory(userKey, userMessage, assistantReply) { try { const store = loadIndomMemory(); const entry = store[userKey] \vert{}\vert{} { facts: [], summary: '', turns: 0, updatedAt: '' }; const cleanMsg = String(userMessage \vert{}\vert{} '').trim(); if (cleanMsg.length >= 6 && cleanMsg.length <= 240 && !entry.facts.includes(cleanMsg)) { entry.facts.push(cleanMsg); if (entry.facts.length > 80) entry.facts = entry.facts.slice(-80); } const snippet = `س: ${cleanMsg.slice(0, 120)} | ج: ${String(assistantReply \vert{}\vert{} '').slice(0, 160)}`; entry.summary = `${entry.summary ? entry.summary + '\n' : ''}${snippet}`.slice(-2500); entry.turns += 1; entry.updatedAt = new Date().toISOString(); store[userKey] = entry; indomMemoryStore = store; saveIndomMemory(); } catch (_) {} }  function buildMemoryContext(userKey) { try { const store = loadIndomMemory(); const entry = store[userKey]; if (!entry \vert{}\vert{} (!entry.facts?.length && !entry.summary)) return ''; const factsText = (entry.facts \vert{}\vert{} []).slice(-10).map((f) => `- ${f}`).join('\n');
+    return `\n[ذاكرة indom الدائمة]\nنقاط:\n${factsText}\nملخص:\n${String(entry.summary || '').slice(-650)}`;
   } catch (_) {
     return '';
   }
@@ -179,7 +130,7 @@ function loadPermissionsSchema() {
   return FALLBACK_PERMISSIONS_SCHEMA;
 }
 
-function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
@@ -249,93 +200,30 @@ async function callGroq(message, systemPrompt, history = [], memoryContext = '')
     'التزام صارم باللغة: اكتب باللغة العربية فقط ولا تدمج حروفاً إنجليزية داخل الكلمات العربية ولا تضف أي رموز صينية أو آسيوية.';
 
   const messages = [
-    { role: 'system', content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}\n${languageGuard}${memoryContext}` },
-    ...(Array.isArray(history) ? history.slice(-10) : []).map((m) => ({
-      role: m.role === 'assistant' ? 'assistant' : 'user',
-      content: String(m.content || '')
-    })),
-    { role: 'user', content: String(message || '') }
-  ];
-
-  const start = Date.now();
-  const res = await fetchWithTimeout(
-    'https://api.groq.com/openai/v1/chat/completions',
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    { role: 'system', content: `${systemPrompt \vert{}\vert{} DEFAULT_SYSTEM_PROMPT}\n${languageGuard}${memoryContext}` }, ...(Array.isArray(history) ? history.slice(-6) : []).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content \vert{}\vert{} '') })), { role: 'user', content: String(message \vert{}\vert{} '') } ];  const start = Date.now(); const res = await fetchWithTimeout( 'https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
         messages,
-        temperature: 0.4,
-        frequency_penalty: 0.4,
-        presence_penalty: 0.2,
-        max_tokens: 1200
+        temperature: 0.35,
+        frequency_penalty: 0.35,
+        presence_penalty: 0.15,
+        max_tokens: 900
       })
     },
-    15000
+    9000
   );
 
-  if (!res.ok) throw new Error(`Groq Error ${res.status}: ${await res.text()}`);
-  const data = await res.json();
-  return {
-    reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
-    engineUsed: 'indom',
-    usedMs: Date.now() - start
-  };
-}
-
-async function callOpenRouter(message, systemPrompt, history = [], files = [], memoryContext = '') {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف');
-
-  const model = process.env.OPENROUTER_MODEL || 'openrouter/free';
-  const userContent = [{ type: 'text', text: String(message || 'حلل المرفقات وأعطني رد مفيد.') }];
-
-  if (Array.isArray(files) && files.length > 0) {
-    for (const f of files) {
-      if (f && f.base64) {
-        const mime = f.type || 'application/octet-stream';
-        if (mime.startsWith('image/')) {
-          userContent.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${f.base64}` } });
-        } else {
-          try {
-            const decodedText = Buffer.from(f.base64, 'base64').toString('utf-8');
-            userContent.push({
-              type: 'text',
-              text: `\n[محتوى الملف المرفق: ${f.name || 'file'}]\n${decodedText.slice(0, 15000)}\n`
-            });
-          } catch (_) {}
-        }
-      }
-    }
-  }
-
-  const messages = [
-    { role: 'system', content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}${memoryContext}` },
-    ...(Array.isArray(history) ? history.slice(-10) : []).map((m) => ({
-      role: m.role === 'assistant' ? 'assistant' : 'user',
-      content: String(m.content || '')
-    })),
-    { role: 'user', content: files?.length > 0 ? userContent : String(message || '') }
-  ];
-
-  const start = Date.now();
-  const res = await fetchWithTimeout(
-    'https://openrouter.ai/api/v1/chat/completions',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
+  if (!res.ok) throw new Error(`Groq Error ${res.status}: ${await res.text()}`); const data = await res.json(); return { reply: sanitizeReplyText(data.choices?.[0]?.message?.content \vert{}\vert{} 'لم أتمكن من توليد رد.'), engineUsed: 'indom', usedMs: Date.now() - start }; }  async function callOpenRouter(message, systemPrompt, history = [], files = [], memoryContext = '') { const apiKey = process.env.OPENROUTER_API_KEY; if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف');  const model = process.env.OPENROUTER_MODEL \vert{}\vert{} 'openrouter/free'; const userContent = [{ type: 'text', text: String(message \vert{}\vert{} 'حلل المرفقات وأعطني رد مفيد.') }];  if (Array.isArray(files) && files.length > 0) { for (const f of files) { if (f && f.base64) { const mime = f.type \vert{}\vert{} 'application/octet-stream'; if (mime.startsWith('image/')) { userContent.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${f.base64}` } }); } else { try { const decodedText = Buffer.from(f.base64, 'base64').toString('utf-8'); userContent.push({ type: 'text', text: `\n[محتوى الملف المرفق: ${f.name || 'file'}]\n${decodedText.slice(0, 12000)}\n` }); } catch (_) {} } } } }  const messages = [ { role: 'system', content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}${memoryContext}` }, ...(Array.isArray(history) ? history.slice(-6) : []).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content \vert{}\vert{} '') })), { role: 'user', content: files?.length > 0 ? userContent : String(message \vert{}\vert{} '') } ];  const start = Date.now(); const res = await fetchWithTimeout( 'https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': 'https://indom-ai.vercel.app',
         'X-Title': 'indom AI'
       },
-      body: JSON.stringify({ model, messages, temperature: 0.5, max_tokens: 1500 })
+      body: JSON.stringify({ model, messages, temperature: 0.45, max_tokens: 1100 })
     },
-    20000
+    14000
   );
 
-  if (!res.ok) throw new Error(`OpenRouter Error ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`OpenRouter Error ${res.status}:${await res.text()}`);
   const data = await res.json();
   return {
     reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
@@ -372,7 +260,7 @@ async function indomVoiceRouter({ text, gender = 'female' }) {
             input: cleanText
           })
         },
-        15000
+        12000
       );
       if (openaiRes.ok) {
         return {
