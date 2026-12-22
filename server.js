@@ -10,8 +10,8 @@ const DEFAULT_SYSTEM_PROMPT =
   'أنت indom (إندوم)، مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. لا تذكر اسم أي شركة أو نموذج آخر، وعرّف عن نفسك دائماً باسم indom. اكتب باللغة العربية بوضوح ولا تدمج حروفاً لاتينية داخل الكلمات العربية أو تضيف رموزاً من لغات أخرى مثل الصينية أو اليابانية أو الكورية. استخدم الإيموجيات المناسبة باعتدال.';
 
 const FALLBACK_PERMISSIONS_SCHEMA = {
-  version: 1,
-  meta: { platform: 'indom', totalPermissions: 54, groupsCount: 9 },
+  version: 2,
+  meta: { platform: 'indom', totalPermissions: 72, groupsCount: 12 },
   roles: {
     Owner: { label: 'الأونر', priority: 100, color: '#9f7aea', grantAll: true, locked: true },
     Admin: { label: 'إداري', priority: 80, color: '#63b3ed', grantAll: false, locked: false },
@@ -23,47 +23,67 @@ const FALLBACK_PERMISSIONS_SCHEMA = {
 
 const USERS_FILE = path.join(__dirname, 'users-store.json');
 const MEMORY_FILE = path.join(__dirname, 'indom-memory.json');
+const AUDIT_FILE = path.join(__dirname, 'auth-audit-log.json');
 
 let memoryUsers = [];
 let indomMemoryStore = {};
+let auditLogs = [];
 
-function loadUsersStore() {
+function readJsonSafe(filePath, fallback) {
   try {
-    if (fs.existsSync(USERS_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
-      if (Array.isArray(parsed)) {
-        memoryUsers = parsed;
-        return parsed;
-      }
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     }
   } catch (_) {}
+  return fallback;
+}
+
+function writeJsonSafe(filePath, data) {
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+  } catch (_) {}
+}
+
+function loadUsersStore() {
+  const parsed = readJsonSafe(USERS_FILE, memoryUsers);
+  if (Array.isArray(parsed)) memoryUsers = parsed;
   return memoryUsers;
 }
 
 function saveUsersStore(users) {
   memoryUsers = users;
-  try {
-    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
-  } catch (_) {}
+  writeJsonSafe(USERS_FILE, users);
+}
+
+function loadAuditLogs() {
+  const parsed = readJsonSafe(AUDIT_FILE, auditLogs);
+  if (Array.isArray(parsed)) auditLogs = parsed;
+  return auditLogs;
+}
+
+function recordAuditEvent({ userId, username, email, role, action }) {
+  const logs = loadAuditLogs();
+  logs.unshift({
+    id: `evt-${crypto.randomBytes(4).toString('hex')}`,
+    userId,
+    username,
+    email: email || '',
+    role,
+    action, // 'login' | 'register' | 'logout' | 'role_change'
+    at: new Date().toISOString()
+  });
+  auditLogs = logs.slice(0, 400);
+  writeJsonSafe(AUDIT_FILE, auditLogs);
 }
 
 function loadIndomMemory() {
-  try {
-    if (fs.existsSync(MEMORY_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(MEMORY_FILE, 'utf-8'));
-      if (parsed && typeof parsed === 'object') {
-        indomMemoryStore = parsed;
-        return parsed;
-      }
-    }
-  } catch (_) {}
+  const parsed = readJsonSafe(MEMORY_FILE, indomMemoryStore);
+  if (parsed && typeof parsed === 'object') indomMemoryStore = parsed;
   return indomMemoryStore;
 }
 
 function saveIndomMemory() {
-  try {
-    fs.writeFileSync(MEMORY_FILE, JSON.stringify(indomMemoryStore, null, 2), 'utf-8');
-  } catch (_) {}
+  writeJsonSafe(MEMORY_FILE, indomMemoryStore);
 }
 
 function updateUserMemory(userKey, userMessage, assistantReply) {
@@ -71,13 +91,9 @@ function updateUserMemory(userKey, userMessage, assistantReply) {
   const entry = store[userKey] || { facts: [], summary: '', turns: 0, updatedAt: '' };
 
   const cleanMsg = String(userMessage || '').trim();
-  if (cleanMsg.length >= 6 && cleanMsg.length <= 240) {
-    if (!entry.facts.includes(cleanMsg)) {
-      entry.facts.push(cleanMsg);
-      if (entry.facts.length > 80) {
-        entry.facts = entry.facts.slice(-80);
-      }
-    }
+  if (cleanMsg.length >= 6 && cleanMsg.length <= 240 && !entry.facts.includes(cleanMsg)) {
+    entry.facts.push(cleanMsg);
+    if (entry.facts.length > 80) entry.facts = entry.facts.slice(-80);
   }
 
   const snippet = `س: ${cleanMsg.slice(0, 120)} | ج: ${String(assistantReply || '').slice(0, 160)}`;
@@ -173,6 +189,55 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function getOwnerAccount() {
+  return {
+    id: 'owner-1',
+    username: (process.env.OWNER_NAME || 'فرج').trim(),
+    email: (process.env.OWNER_EMAIL || '').trim().toLowerCase(),
+    password: process.env.OWNER_PASSWORD || '1q2w3e4r.ff',
+    role: 'Owner'
+  };
+}
+
+function getUsersWithStatus() {
+  const owner = getOwnerAccount();
+  const users = loadUsersStore();
+  const logs = loadAuditLogs();
+
+  const all = [
+    {
+      id: owner.id,
+      username: owner.username,
+      email: owner.email || 'owner@indom.local',
+      role: 'Owner',
+      online: false,
+      lastEventAt: null
+    },
+    ...users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      email: u.email || '',
+      role: u.role || 'Member',
+      online: Boolean(u.online),
+      lastEventAt: u.lastEventAt || u.createdAt || null
+    }))
+  ];
+
+  // تحديد الحالة بدقة من آخر حدث دخول/خروج
+  for (const acc of all) {
+    const lastAuthEvt = logs.find(
+      (e) =>
+        (e.userId && e.userId === acc.id && (e.action === 'login' || e.action === 'register' || e.action === 'logout')) ||
+        (e.username && e.username.toLowerCase() === acc.username.toLowerCase() && (e.action === 'login' || e.action === 'register' || e.action === 'logout'))
+    );
+    if (lastAuthEvt) {
+      acc.online = lastAuthEvt.action !== 'logout';
+      acc.lastEventAt = lastAuthEvt.at;
+    }
+  }
+  return all;
+}
+
 async function callGroq(message, systemPrompt, history = [], memoryContext = '') {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY غير مضاف');
@@ -181,10 +246,7 @@ async function callGroq(message, systemPrompt, history = [], memoryContext = '')
     'التزام صارم باللغة: اكتب باللغة العربية فقط ولا تدمج حروفاً إنجليزية داخل الكلمات العربية ولا تضف أي رموز صينية أو آسيوية.';
 
   const messages = [
-    {
-      role: 'system',
-      content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}\n${languageGuard}${memoryContext}`
-    },
+    { role: 'system', content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}\n${languageGuard}${memoryContext}` },
     ...history.slice(-10).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
@@ -197,10 +259,7 @@ async function callGroq(message, systemPrompt, history = [], memoryContext = '')
     'https://api.groq.com/openai/v1/chat/completions',
     {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
         messages,
@@ -213,17 +272,9 @@ async function callGroq(message, systemPrompt, history = [], memoryContext = '')
     15000
   );
 
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Groq Error ${res.status}: ${err}`);
-  }
-
+  if (!res.ok) throw new Error(`Groq Error ${res.status}: ${await res.text()}`);
   const data = await res.json();
-  return {
-    reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
-    engineUsed: 'indom',
-    usedMs: Date.now() - start
-  };
+  return { reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'), engineUsed: 'indom', usedMs: Date.now() - start };
 }
 
 async function callOpenRouter(message, systemPrompt, history = [], files = [], memoryContext = '') {
@@ -277,24 +328,14 @@ async function callOpenRouter(message, systemPrompt, history = [], files = [], m
     20000
   );
 
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`OpenRouter Error ${res.status}: ${err}`);
-  }
-
+  if (!res.ok) throw new Error(`OpenRouter Error ${res.status}: ${await res.text()}`);
   const data = await res.json();
-  return {
-    reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
-    engineUsed: 'indom',
-    usedMs: Date.now() - start
-  };
+  return { reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'), engineUsed: 'indom', usedMs: Date.now() - start };
 }
 
 async function runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext }) {
   const hasFiles = Array.isArray(files) && files.length > 0;
-  if (hasFiles) {
-    return callOpenRouter(message, systemPrompt, history, files, memoryContext);
-  }
+  if (hasFiles) return callOpenRouter(message, systemPrompt, history, files, memoryContext);
   try {
     return await callGroq(message, systemPrompt, history, memoryContext);
   } catch (e) {
@@ -314,9 +355,8 @@ app.post('/api/auth/register', (req, res) => {
     return res.status(400).json({ error: 'أدخل اسم المستخدم، بريد إلكتروني صحيح، وكلمة مرور (6 أحرف فأكثر)' });
   }
 
-  const ownerName = (process.env.OWNER_NAME || 'فرج').trim().toLowerCase();
-  const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
-  if (cleanUser.toLowerCase() === ownerName || (ownerEmail && cleanEmail === ownerEmail)) {
+  const owner = getOwnerAccount();
+  if (cleanUser.toLowerCase() === owner.username.toLowerCase() || (owner.email && cleanEmail === owner.email)) {
     return res.status(409).json({ error: 'هذا الحساب محجوز للأونر' });
   }
 
@@ -329,26 +369,25 @@ app.post('/api/auth/register', (req, res) => {
   }
 
   const salt = crypto.randomBytes(16).toString('hex');
+  const now = new Date().toISOString();
   const newUser = {
     id: `user-${crypto.randomBytes(4).toString('hex')}`,
     username: cleanUser,
     email: cleanEmail,
     role: 'Member',
+    online: true,
     salt,
     passwordHash: hashPassword(pass, salt),
-    createdAt: new Date().toISOString()
+    createdAt: now,
+    lastEventAt: now
   };
 
   users.push(newUser);
   saveUsersStore(users);
+  recordAuditEvent({ userId: newUser.id, username: newUser.username, email: newUser.email, role: 'Member', action: 'register' });
 
   const schema = loadPermissionsSchema();
-  const token = signToken({
-    sub: newUser.id,
-    username: newUser.username,
-    role: 'Member',
-    exp: Date.now() + 86400000
-  });
+  const token = signToken({ sub: newUser.id, username: newUser.username, email: newUser.email, role: 'Member', exp: Date.now() + 2592000000 });
 
   return res.status(201).json({
     id: newUser.id,
@@ -357,7 +396,7 @@ app.post('/api/auth/register', (req, res) => {
     email: newUser.email,
     role: 'Member',
     priority: schema.roles?.Member?.priority ?? 10,
-    lastLogin: new Date().toISOString(),
+    lastLogin: now,
     token
   });
 });
@@ -365,10 +404,12 @@ app.post('/api/auth/register', (req, res) => {
 app.post('/api/auth/login', (req, res) => {
   const { identifier = '', password = '', guest = false } = req.body || {};
   const schema = loadPermissionsSchema();
+  const now = new Date().toISOString();
 
   if (guest) {
     const guestId = `guest-${crypto.randomBytes(4).toString('hex')}`;
-    const token = signToken({ sub: guestId, username: 'ضيف', role: 'Member', exp: Date.now() + 86400000 });
+    recordAuditEvent({ userId: guestId, username: 'ضيف', email: '', role: 'Member', action: 'login' });
+    const token = signToken({ sub: guestId, username: 'ضيف', email: '', role: 'Member', exp: Date.now() + 2592000000 });
     return res.json({
       id: guestId,
       name: 'ضيف',
@@ -376,29 +417,27 @@ app.post('/api/auth/login', (req, res) => {
       email: '',
       role: 'Member',
       priority: schema.roles?.Member?.priority ?? 10,
-      lastLogin: new Date().toISOString(),
+      lastLogin: now,
       token
     });
   }
 
   const id = String(identifier).trim().toLowerCase();
   const pass = String(password || '');
+  const owner = getOwnerAccount();
 
-  const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
-  const ownerName = (process.env.OWNER_NAME || 'فرج').trim();
-  const ownerPass = process.env.OWNER_PASSWORD || '1q2w3e4r.ff';
-
-  const idMatchesOwner = id === ownerName.toLowerCase() || (ownerEmail && id === ownerEmail);
-  if (idMatchesOwner && safeEqual(pass, ownerPass)) {
-    const token = signToken({ sub: 'owner-1', username: ownerName, role: 'Owner', exp: Date.now() + 86400000 });
+  const idMatchesOwner = id === owner.username.toLowerCase() || (owner.email && id === owner.email);
+  if (idMatchesOwner && safeEqual(pass, owner.password)) {
+    recordAuditEvent({ userId: owner.id, username: owner.username, email: owner.email, role: 'Owner', action: 'login' });
+    const token = signToken({ sub: owner.id, username: owner.username, email: owner.email, role: 'Owner', exp: Date.now() + 2592000000 });
     return res.json({
-      id: 'owner-1',
-      name: ownerName,
-      username: ownerName,
-      email: ownerEmail,
+      id: owner.id,
+      name: owner.username,
+      username: owner.username,
+      email: owner.email,
       role: 'Owner',
       priority: 100,
-      lastLogin: new Date().toISOString(),
+      lastLogin: now,
       token
     });
   }
@@ -412,7 +451,12 @@ app.post('/api/auth/login', (req, res) => {
 
   if (matched && verifyPassword(pass, matched.salt, matched.passwordHash)) {
     const role = schema.roles?.[matched.role] ? matched.role : 'Member';
-    const token = signToken({ sub: matched.id, username: matched.username, role, exp: Date.now() + 86400000 });
+    matched.online = true;
+    matched.lastEventAt = now;
+    saveUsersStore(users);
+    recordAuditEvent({ userId: matched.id, username: matched.username, email: matched.email || '', role, action: 'login' });
+
+    const token = signToken({ sub: matched.id, username: matched.username, email: matched.email || '', role, exp: Date.now() + 2592000000 });
     return res.json({
       id: matched.id,
       name: matched.username,
@@ -420,7 +464,7 @@ app.post('/api/auth/login', (req, res) => {
       email: matched.email || '',
       role,
       priority: schema.roles?.[role]?.priority ?? 10,
-      lastLogin: new Date().toISOString(),
+      lastLogin: now,
       token
     });
   }
@@ -428,9 +472,118 @@ app.post('/api/auth/login', (req, res) => {
   return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
 });
 
-app.get('/api/permissions', (req, res) => {
-  res.json(loadPermissionsSchema());
+app.post('/api/auth/logout', (req, res) => {
+  const verified = verifyToken(req.headers.authorization);
+  const body = req.body || {};
+  const userId = verified?.sub || body.id || 'unknown';
+  const username = verified?.username || body.username || 'مستخدم';
+  const email = verified?.email || body.email || '';
+  const role = verified?.role || body.role || 'Member';
+
+  if (userId !== 'owner-1') {
+    const users = loadUsersStore();
+    const idx = users.findIndex((u) => u.id === userId || u.username.toLowerCase() === String(username).toLowerCase());
+    if (idx !== -1) {
+      users[idx].online = false;
+      users[idx].lastEventAt = new Date().toISOString();
+      saveUsersStore(users);
+    }
+  }
+
+  recordAuditEvent({ userId, username, email, role, action: 'logout' });
+  res.json({ ok: true });
 });
+
+app.get('/api/admin/users', (req, res) => {
+  const verified = verifyToken(req.headers.authorization);
+  if (!verified || !['Owner', 'Admin'].includes(verified.role)) {
+    return res.status(403).json({ error: 'غير مصرح' });
+  }
+  const q = String(req.query.q || '').trim().toLowerCase();
+  let list = getUsersWithStatus();
+  if (q) {
+    list = list.filter(
+      (u) => String(u.username || '').toLowerCase().includes(q) || String(u.email || '').toLowerCase().includes(q)
+    );
+  }
+  res.json({ users: list, logs: loadAuditLogs().slice(0, 80) });
+});
+
+app.post('/api/admin/set-role', (req, res) => {
+  const verified = verifyToken(req.headers.authorization);
+  if (!verified || verified.role !== 'Owner') {
+    return res.status(403).json({ error: 'فقط الأونر يمكنه تغيير الرتب' });
+  }
+  const { userId, role } = req.body || {};
+  const allowedRoles = ['Admin', 'Moderator', 'Member'];
+  if (!allowedRoles.includes(role)) {
+    return res.status(400).json({ error: 'رتبة غير صالحة' });
+  }
+  if (userId === 'owner-1') {
+    return res.status(400).json({ error: 'لا يمكن تغيير رتبة الأونر' });
+  }
+  const users = loadUsersStore();
+  const target = users.find((u) => u.id === userId);
+  if (!target) return res.status(404).json({ error: 'المستخدم غير موجود' });
+
+  target.role = role;
+  saveUsersStore(users);
+  recordAuditEvent({ userId: target.id, username: target.username, email: target.email, role, action: 'role_change' });
+  res.json({ ok: true, user: { id: target.id, username: target.username, email: target.email, role: target.role } });
+});
+
+app.post('/api/tts', async (req, res) => {
+  try {
+    const { text = '', gender = 'female' } = req.body || {};
+    const cleanText = String(text || '')
+      .replace(/[*#_`~]/g, '')
+      .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+      .trim()
+      .slice(0, 600);
+
+    if (!cleanText) return res.status(400).json({ error: 'النص فارغ' });
+
+    if (process.env.OPENAI_API_KEY) {
+      const voice = gender === 'male' ? 'onyx' : 'nova';
+      const openaiRes = await fetchWithTimeout(
+        'https://api.openai.com/v1/audio/speech',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice, input: cleanText })
+        },
+        20000
+      );
+      if (openaiRes.ok) {
+        const buf = Buffer.from(await openaiRes.arrayBuffer());
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.send(buf);
+      }
+    }
+
+    const chunks = cleanText.match(/.{1,180}(?:\s|$)/g) || [cleanText];
+    const buffers = [];
+    for (const chunk of chunks.slice(0, 4)) {
+      const q = encodeURIComponent(chunk.trim());
+      if (!q) continue;
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=${q}`;
+      const ttsRes = await fetchWithTimeout(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000);
+      if (!ttsRes.ok) throw new Error(`TTS upstream ${ttsRes.status}`);
+      buffers.push(Buffer.from(await ttsRes.arrayBuffer()));
+    }
+    if (!buffers.length) return res.status(502).json({ error: 'تعذر توليد الصوت' });
+
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(Buffer.concat(buffers));
+  } catch (err) {
+    console.error('TTS Error:', err.message);
+    return res.status(502).json({ error: 'تعذر تشغيل بديل الصوت' });
+  }
+});
+
+app.get('/api/permissions', (req, res) => res.json(loadPermissionsSchema()));
 
 app.post('/api/rbac/check', (req, res) => {
   const { role = 'Member', permission = '', customRoles = {} } = req.body || {};
@@ -459,22 +612,13 @@ app.post('/api/chat', async (req, res) => {
   try {
     const { message = '', systemPrompt = '', history = [], files = [] } = req.body || {};
     const hasFiles = Array.isArray(files) && files.length > 0;
-    if (!message && !hasFiles) {
-      return res.status(400).json({ error: 'الرسالة فارغة' });
-    }
+    if (!message && !hasFiles) return res.status(400).json({ error: 'الرسالة فارغة' });
 
     const verified = verifyToken(req.headers.authorization);
     const memoryKey = verified?.sub || 'anonymous';
     const memoryContext = buildMemoryContext(memoryKey);
 
-    const result = await runIndomCoreEngine({
-      message,
-      systemPrompt,
-      history,
-      files,
-      memoryContext
-    });
-
+    const result = await runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext });
     updateUserMemory(memoryKey, message || 'مرفق', result.reply);
     return res.json({ ...result, engineUsed: 'indom' });
   } catch (err) {
@@ -490,14 +634,13 @@ app.get('/api/health', (req, res) => {
     engine: 'indom Core Engine',
     hasGroq: Boolean(process.env.GROQ_API_KEY),
     hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
+    hasTtsFallback: true,
     hasAuthConfig: true,
     permissionsCount: schema.meta?.totalPermissions || 0
   });
 });
 
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 const PORT = process.env.PORT || 3000;
 if (require.main === module) {
