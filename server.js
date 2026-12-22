@@ -32,8 +32,7 @@ let auditLogs = [];
 function readJsonSafe(filePath, fallback) {
   try {
     if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
       return parsed ?? fallback;
     }
   } catch (_) {}
@@ -345,14 +344,69 @@ async function callOpenRouter(message, systemPrompt, history = [], files = [], m
   };
 }
 
-async function runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext }) {
-  const hasFiles = Array.isArray(files) && files.length > 0;
-  if (hasFiles) return callOpenRouter(message, systemPrompt, history, files, memoryContext);
-  try {
-    return await callGroq(message, systemPrompt, history, memoryContext);
-  } catch (_) {
-    return callOpenRouter(message, systemPrompt, history, files, memoryContext);
+// طبقة الصوت المدمجة داخل محرك indom
+async function indomVoiceRouter({ text, gender = 'female' }) {
+  const cleanText = String(text || '')
+    .replace(/[*#_`~]/g, '')
+    .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+    .trim()
+    .slice(0, 500);
+
+  if (!cleanText) return { audioBuffer: null, fallback: 'browser', reason: 'EMPTY_TEXT' };
+
+  const normalizedGender = gender === 'male' ? 'male' : 'female';
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      const voice = normalizedGender === 'male' ? 'onyx' : 'nova';
+      const openaiRes = await fetchWithTimeout(
+        'https://api.openai.com/v1/audio/speech',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts',
+            voice,
+            input: cleanText
+          })
+        },
+        15000
+      );
+      if (openaiRes.ok) {
+        return {
+          audioBuffer: Buffer.from(await openaiRes.arrayBuffer()),
+          voiceGender: normalizedGender,
+          provider: 'openai'
+        };
+      }
+    } catch (_) {}
   }
+
+  return {
+    audioBuffer: null,
+    voiceGender: normalizedGender,
+    fallback: 'browser',
+    reason: 'NO_SERVER_TTS_PROVIDER'
+  };
+}
+
+async function runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext, voiceGender = 'female' }) {
+  const hasFiles = Array.isArray(files) && files.length > 0;
+  const textResult = hasFiles
+    ? await callOpenRouter(message, systemPrompt, history, files, memoryContext)
+    : await callGroq(message, systemPrompt, history, memoryContext).catch(() =>
+        callOpenRouter(message, systemPrompt, history, files, memoryContext)
+      );
+
+  return {
+    ...textResult,
+    voice: {
+      gender: voiceGender === 'male' ? 'male' : 'female',
+      mode: process.env.OPENAI_API_KEY ? 'server+browser' : 'browser'
+    }
+  };
 }
 
 app.post('/api/auth/register', (req, res) => {
@@ -554,50 +608,26 @@ app.post('/api/admin/set-role', (req, res) => {
 app.post('/api/tts', async (req, res) => {
   try {
     const { text = '', gender = 'female' } = req.body || {};
-    const cleanText = String(text || '')
-      .replace(/[*#_`~]/g, '')
-      .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
-      .trim()
-      .slice(0, 500);
-
-    if (!cleanText) return res.status(400).json({ error: 'النص فارغ' });
-
-    if (process.env.OPENAI_API_KEY) {
-      const voice = gender === 'male' ? 'onyx' : 'nova';
-      const openaiRes = await fetchWithTimeout(
-        'https://api.openai.com/v1/audio/speech',
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice, input: cleanText })
-        },
-        15000
-      );
-      if (openaiRes.ok) {
-        const buf = Buffer.from(await openaiRes.arrayBuffer());
-        res.setHeader('Content-Type', 'audio/mpeg');
-        res.setHeader('Cache-Control', 'no-store');
-        return res.send(buf);
-      }
+    const outcome = await indomVoiceRouter({ text, gender });
+    if (outcome.audioBuffer) {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(outcome.audioBuffer);
     }
-
-    const chunks = cleanText.match(/.{1,180}(?:\s|$)/g) || [cleanText];
-    const buffers = [];
-    for (const chunk of chunks.slice(0, 3)) {
-      const q = encodeURIComponent(chunk.trim());
-      if (!q) continue;
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=${q}`;
-      const ttsRes = await fetchWithTimeout(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 10000);
-      if (!ttsRes.ok) continue;
-      buffers.push(Buffer.from(await ttsRes.arrayBuffer()));
-    }
-    if (!buffers.length) return res.status(502).json({ error: 'تعذر توليد الصوت' });
-
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'no-store');
-    return res.send(Buffer.concat(buffers));
-  } catch (_) {
-    return res.status(502).json({ error: 'تعذر تشغيل بديل الصوت' });
+    return res.status(200).json({
+      ok: false,
+      engine: 'indom',
+      voiceGender: outcome.voiceGender,
+      fallback: 'browser',
+      reason: outcome.reason
+    });
+  } catch (err) {
+    return res.status(200).json({
+      ok: false,
+      engine: 'indom',
+      fallback: 'browser',
+      reason: err.message || 'TTS_ERROR'
+    });
   }
 });
 
@@ -628,7 +658,7 @@ app.post('/api/rbac/check', (req, res) => {
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const { message = '', systemPrompt = '', history = [], files = [] } = req.body || {};
+    const { message = '', systemPrompt = '', history = [], files = [], voiceGender = 'female' } = req.body || {};
     const hasFiles = Array.isArray(files) && files.length > 0;
     if (!message && !hasFiles) return res.status(400).json({ error: 'الرسالة فارغة' });
 
@@ -636,7 +666,14 @@ app.post('/api/chat', async (req, res) => {
     const memoryKey = verified?.sub || 'anonymous';
     const memoryContext = buildMemoryContext(memoryKey);
 
-    const result = await runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext });
+    const result = await runIndomCoreEngine({
+      message,
+      systemPrompt,
+      history,
+      files,
+      memoryContext,
+      voiceGender
+    });
     updateUserMemory(memoryKey, message || 'مرفق', result.reply);
     return res.json({ ...result, engineUsed: 'indom' });
   } catch (err) {
@@ -651,7 +688,7 @@ app.get('/api/health', (req, res) => {
     engine: 'indom Core Engine',
     hasGroq: Boolean(process.env.GROQ_API_KEY),
     hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
-    hasTtsFallback: true,
+    hasServerTts: Boolean(process.env.OPENAI_API_KEY),
     hasAuthConfig: true,
     permissionsCount: schema.meta?.totalPermissions || 0
   });
