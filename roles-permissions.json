@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "meta": {
+    "platform": "indom",
+    "totalPermissions": 54,
+    "groupsCount": 9
+  },
+  "roles": {
+    "Owner": {
+      "label": "الأونر",
+      "priority": 100,
+      "color": "#9f7aea",
+      "grantAll": true,
+      "locked": true
+    },
+    "Admin": {
+      "label": "إداري",
+      "priority": 80,
+      "color": "#63b3ed",
+      "grantAll": false,
+      "locked": false
+    },
+    "Moderator": {
+      "label": "مشرف",
+      "priority": 50,
+      "color": "#48bb78",
+      "grantAll": false,
+      "locked": false
+    },
+    "Member": {
+      "label": "عضو",
+      "priority": 10,
+      "color": "#a09cb8",
+      "grantAll": false,
+      "locked": true
+    }
+  },
+  "groups": [
+    {
+      "id": "roles_members",
+      "title": "الرتب والأعضاء",
+      "permissions": [
+        { "key": "roles.create", "label": "إنشاء رتبة جديدة", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "roles.edit", "label": "تعديل رتبة موجودة", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "roles.delete", "label": "حذف رتبة", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "roles.assign", "label": "إعطاء رتبة لعضو", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "roles.revoke", "label": "سحب رتبة من عضو", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "members.kick_ban", "label": "طرد أو حظر عضو", "default": { "Admin": true, "Moderator": true, "Member": false } }
+      ]
+    },
+    {
+      "id": "chats",
+      "title": "المحادثات",
+      "permissions": [
+        { "key": "chats.create", "label": "إنشاء محادثة جديدة", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "chats.read_others", "label": "قراءة محادثات الآخرين", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "chats.delete_any", "label": "حذف أي محادثة", "default": { "Admin": true, "Moderator": true, "Member": false } },
+        { "key": "chats.pin", "label": "تثبيت رسالة أو محادثة", "default": { "Admin": true, "Moderator": true, "Member": false } },
+        { "key": "chats.export", "label": "تصدير المحادثات", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "chats.clear_history", "label": "مسح سجل المحادثات", "default": { "Admin": true, "Moderator": false, "Member": false } }
+      ]
+    },
+    {
+      "id": "engines_perf",
+      "title": "المحركات والأداء",
+      "permissions": [
+        { "key": "engines.use_groq", "label": "استخدام محرك Groq", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "engines.use_openrouter", "label": "استخدام محرك OpenRouter", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "engines.use_auto", "label": "استخدام الوضع التلقائي", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "engines.set_model", "label": "تغيير الموديل الافتراضي", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "engines.tune_params", "label": "تعديل الحرارة والطول", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "engines.toggle_stream", "label": "التحكم بالبث المباشر", "default": { "Admin": true, "Moderator": false, "Member": false } }
+      ]
+    },
+    {
+      "id": "attachments",
+      "title": "المرفقات والملفات",
+      "permissions": [
+        { "key": "files.upload_images", "label": "رفع الصور", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "files.upload_video", "label": "رفع الفيديو", "default": { "Admin": true, "Moderator": true, "Member": false } },
+        { "key": "files.upload_docs", "label": "رفع المستندات", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "files.read_code", "label": "قراءة وتحليل الأكواد", "default": { "Admin": true, "Moderator": true, "Member": true } },
+        { "key": "files.max_size_override", "label": "تجاوز الحد الأقصى للحجم", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "files.disable_all", "label": "تعطيل المرفقات للنظام", "default": { "Admin": false, "Moderator": false, "Member": false } }
+      ]
+    },
+    {
+      "id": "branding_ui",
+      "title": "الهوية والواجهة",
+      "permissions": [
+        { "key": "ui.edit_brand_name", "label": "تغيير اسم المنصة", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "ui.edit_logo", "label": "تغيير الشعار", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "ui.edit_theme", "label": "تعديل الألوان والثيم", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "ui.edit_welcome", "label": "تعديل رسالة الترحيب", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "ui.edit_suggestions", "label": "تعديل الاقتراحات", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "ui.toggle_typewriter", "label": "التحكم بالكتابة التدريجية", "default": { "Admin": true, "Moderator": true, "Member": true } }
+      ]
+    },
+    {
+      "id": "security",
+      "title": "الأمان والجلسات",
+      "permissions": [
+        { "key": "security.view_logs", "label": "عرض سجل الدخول", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "security.revoke_sessions", "label": "إنهاء جلسات الأعضاء", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "security.require_verify", "label": "فرض التحقق الإضافي", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "security.lock_signup", "label": "قفل إنشاء الحسابات", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "security.manage_keys", "label": "إدارة مفاتيح الربط", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "security.view_alerts", "label": "عرض التنبيهات الأمنية", "default": { "Admin": true, "Moderator": true, "Member": false } }
+      ]
+    },
+    {
+      "id": "dev_files",
+      "title": "المطور والملفات",
+      "permissions": [
+        { "key": "dev.open_editor", "label": "فتح محرر الكود", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "dev.edit_index", "label": "تعديل index.html", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "dev.edit_server", "label": "تعديل server.js", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "dev.view_diff", "label": "مراجعة الفروق (Diff)", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "dev.save_draft", "label": "حفظ مسودة تعديل", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "dev.restore_backup", "label": "استرجاع نسخة سابقة", "default": { "Admin": false, "Moderator": false, "Member": false } }
+      ]
+    },
+    {
+      "id": "deploy",
+      "title": "النشر وVercel/GitHub",
+      "permissions": [
+        { "key": "deploy.trigger_hook", "label": "تشغيل Deploy Hook", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "deploy.view_status", "label": "عرض حالة البناء", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "deploy.read_logs", "label": "قراءة سجلات البناء", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "deploy.manage_env", "label": "إدارة متغيرات البيئة", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "deploy.cancel_build", "label": "إلغاء عملية نشر", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "deploy.redeploy", "label": "إعادة نشر النسخة", "default": { "Admin": false, "Moderator": false, "Member": false } }
+      ]
+    },
+    {
+      "id": "moderation_sys",
+      "title": "الإشراف والنظام",
+      "permissions": [
+        { "key": "sys.maintenance_mode", "label": "تفعيل وضع الصيانة", "default": { "Admin": false, "Moderator": false, "Member": false } },
+        { "key": "sys.broadcast", "label": "إرسال إشعار عام", "default": { "Admin": true, "Moderator": true, "Member": false } },
+        { "key": "sys.edit_prompt", "label": "تعديل System Prompt", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "sys.manage_templates", "label": "إدارة القوالب", "default": { "Admin": true, "Moderator": false, "Member": false } },
+        { "key": "sys.view_stats", "label": "عرض الإحصائيات", "default": { "Admin": true, "Moderator": true, "Member": false } },
+        { "key": "sys.export_backup", "label": "تصدير نسخة احتياطية", "default": { "Admin": false, "Moderator": false, "Member": false } }
+      ]
+    }
+  ]
+}
