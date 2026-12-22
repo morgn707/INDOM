@@ -22,7 +22,10 @@ const FALLBACK_PERMISSIONS_SCHEMA = {
 };
 
 const USERS_FILE = path.join(__dirname, 'users-store.json');
+const MEMORY_FILE = path.join(__dirname, 'indom-memory.json');
+
 let memoryUsers = [];
+let indomMemoryStore = {};
 
 function loadUsersStore() {
   try {
@@ -41,9 +44,58 @@ function saveUsersStore(users) {
   memoryUsers = users;
   try {
     fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
-  } catch (_) {
-    // في بيئات Serverless قد يكون نظام الملفات للقراءة فقط
+  } catch (_) {}
+}
+
+function loadIndomMemory() {
+  try {
+    if (fs.existsSync(MEMORY_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(MEMORY_FILE, 'utf-8'));
+      if (parsed && typeof parsed === 'object') {
+        indomMemoryStore = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return indomMemoryStore;
+}
+
+function saveIndomMemory() {
+  try {
+    fs.writeFileSync(MEMORY_FILE, JSON.stringify(indomMemoryStore, null, 2), 'utf-8');
+  } catch (_) {}
+}
+
+function updateUserMemory(userKey, userMessage, assistantReply) {
+  const store = loadIndomMemory();
+  const entry = store[userKey] || { facts: [], summary: '', turns: 0, updatedAt: '' };
+
+  const cleanMsg = String(userMessage || '').trim();
+  if (cleanMsg.length >= 6 && cleanMsg.length <= 240) {
+    if (!entry.facts.includes(cleanMsg)) {
+      entry.facts.push(cleanMsg);
+      if (entry.facts.length > 80) {
+        entry.facts = entry.facts.slice(-80);
+      }
+    }
   }
+
+  const snippet = `س: ${cleanMsg.slice(0, 120)} | ج: ${String(assistantReply || '').slice(0, 160)}`;
+  entry.summary = `${entry.summary ? entry.summary + '\n' : ''}${snippet}`.slice(-2500);
+  entry.turns += 1;
+  entry.updatedAt = new Date().toISOString();
+
+  store[userKey] = entry;
+  indomMemoryStore = store;
+  saveIndomMemory();
+}
+
+function buildMemoryContext(userKey) {
+  const store = loadIndomMemory();
+  const entry = store[userKey];
+  if (!entry || (!entry.facts.length && !entry.summary)) return '';
+  const factsText = entry.facts.slice(-15).map((f) => `- ${f}`).join('\n');
+  return `\n[ذاكرة indom الدائمة للمستخدم]\nنقاط محفوظة:\n${factsText}\nملخص سابق:\n${entry.summary.slice(-900)}`;
 }
 
 function hashPassword(password, salt) {
@@ -68,6 +120,23 @@ function signToken(payloadObj) {
   return `${tokenPayload}.${sig}`;
 }
 
+function verifyToken(authHeader = '') {
+  const raw = String(authHeader || '').replace(/^Bearer\s+/i, '').trim();
+  if (!raw || !raw.includes('.')) return null;
+  const [payloadB64, sig] = raw.split('.');
+  const expected = crypto.createHmac('sha256', getAuthSecret()).update(payloadB64).digest('base64url');
+  const a = Buffer.from(sig || '');
+  const b = Buffer.from(expected || '');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8'));
+    if (!data.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
 function sanitizeReplyText(text) {
   if (!text) return 'لم أتمكن من توليد رد.';
   return String(text)
@@ -83,8 +152,7 @@ function loadPermissionsSchema() {
   const schemaPath = path.join(__dirname, 'roles-permissions.json');
   try {
     if (fs.existsSync(schemaPath)) {
-      const raw = fs.readFileSync(schemaPath, 'utf-8');
-      return JSON.parse(raw);
+      return JSON.parse(fs.readFileSync(schemaPath, 'utf-8'));
     }
   } catch (err) {
     console.error('Failed to read roles-permissions.json:', err.message);
@@ -105,19 +173,19 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-async function callGroq(message, systemPrompt, history = []) {
+async function callGroq(message, systemPrompt, history = [], memoryContext = '') {
   const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) throw new Error('GROQ_API_KEY غير مضاف في Vercel');
+  if (!apiKey) throw new Error('GROQ_API_KEY غير مضاف');
 
   const languageGuard =
-    'التزام صارم باللغة: اكتب باللغة العربية فقط (أو مصطلحات تقنية شائعة منفصلة عند الضرورة فقط)، ولا تدمج حروفاً إنجليزية داخل الكلمات العربية ولا تضف أي رموز صينية أو آسيوية.';
+    'التزام صارم باللغة: اكتب باللغة العربية فقط ولا تدمج حروفاً إنجليزية داخل الكلمات العربية ولا تضف أي رموز صينية أو آسيوية.';
 
   const messages = [
     {
       role: 'system',
-      content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}\n${languageGuard}`
+      content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}\n${languageGuard}${memoryContext}`
     },
-    ...history.slice(-6).map((m) => ({
+    ...history.slice(-10).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
     })),
@@ -139,7 +207,7 @@ async function callGroq(message, systemPrompt, history = []) {
         temperature: 0.4,
         frequency_penalty: 0.4,
         presence_penalty: 0.2,
-        max_tokens: 1024
+        max_tokens: 1200
       })
     },
     15000
@@ -151,17 +219,16 @@ async function callGroq(message, systemPrompt, history = []) {
   }
 
   const data = await res.json();
-  const rawReply = data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.';
   return {
-    reply: sanitizeReplyText(rawReply),
-    engineUsed: 'Groq 🚀',
+    reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
+    engineUsed: 'indom',
     usedMs: Date.now() - start
   };
 }
 
-async function callOpenRouter(message, systemPrompt, history = [], files = []) {
+async function callOpenRouter(message, systemPrompt, history = [], files = [], memoryContext = '') {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف في Vercel');
+  if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف');
 
   const model = process.env.OPENROUTER_MODEL || 'openrouter/free';
   const userContent = [{ type: 'text', text: String(message || 'حلل المرفقات وأعطني رد مفيد.') }];
@@ -186,8 +253,8 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   }
 
   const messages = [
-    { role: 'system', content: systemPrompt || DEFAULT_SYSTEM_PROMPT },
-    ...history.slice(-6).map((m) => ({
+    { role: 'system', content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}${memoryContext}` },
+    ...history.slice(-10).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
     })),
@@ -216,12 +283,24 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   }
 
   const data = await res.json();
-  const rawReply = data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.';
   return {
-    reply: sanitizeReplyText(rawReply),
-    engineUsed: 'OpenRouter ✦',
+    reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
+    engineUsed: 'indom',
     usedMs: Date.now() - start
   };
+}
+
+async function runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext }) {
+  const hasFiles = Array.isArray(files) && files.length > 0;
+  if (hasFiles) {
+    return callOpenRouter(message, systemPrompt, history, files, memoryContext);
+  }
+  try {
+    return await callGroq(message, systemPrompt, history, memoryContext);
+  } catch (e) {
+    console.error('indom primary route fallback:', e.message);
+    return callOpenRouter(message, systemPrompt, history, files, memoryContext);
+  }
 }
 
 app.post('/api/auth/register', (req, res) => {
@@ -230,21 +309,20 @@ app.post('/api/auth/register', (req, res) => {
   const cleanEmail = String(email).trim().toLowerCase();
   const pass = String(password || '');
 
-  if (!cleanUser || pass.length < 6) {
-    return res.status(400).json({ error: 'أدخل اسم المستخدم وكلمة مرور (6 أحرف على الأقل)' });
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+  if (!cleanUser || !emailValid || pass.length < 6) {
+    return res.status(400).json({ error: 'أدخل اسم المستخدم، بريد إلكتروني صحيح، وكلمة مرور (6 أحرف فأكثر)' });
   }
 
   const ownerName = (process.env.OWNER_NAME || 'فرج').trim().toLowerCase();
   const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
-  if (cleanUser.toLowerCase() === ownerName || (cleanEmail && cleanEmail === ownerEmail)) {
+  if (cleanUser.toLowerCase() === ownerName || (ownerEmail && cleanEmail === ownerEmail)) {
     return res.status(409).json({ error: 'هذا الحساب محجوز للأونر' });
   }
 
   const users = loadUsersStore();
   const exists = users.some(
-    (u) =>
-      u.username.toLowerCase() === cleanUser.toLowerCase() ||
-      (cleanEmail && u.email && u.email.toLowerCase() === cleanEmail)
+    (u) => u.username.toLowerCase() === cleanUser.toLowerCase() || u.email.toLowerCase() === cleanEmail
   );
   if (exists) {
     return res.status(409).json({ error: 'اسم المستخدم أو البريد مستخدم مسبقاً' });
@@ -265,8 +343,12 @@ app.post('/api/auth/register', (req, res) => {
   saveUsersStore(users);
 
   const schema = loadPermissionsSchema();
-  const priority = schema.roles?.Member?.priority ?? 10;
-  const token = signToken({ sub: newUser.id, username: newUser.username, role: 'Member', exp: Date.now() + 86400000 });
+  const token = signToken({
+    sub: newUser.id,
+    username: newUser.username,
+    role: 'Member',
+    exp: Date.now() + 86400000
+  });
 
   return res.status(201).json({
     id: newUser.id,
@@ -274,7 +356,7 @@ app.post('/api/auth/register', (req, res) => {
     username: newUser.username,
     email: newUser.email,
     role: 'Member',
-    priority,
+    priority: schema.roles?.Member?.priority ?? 10,
     lastLogin: new Date().toISOString(),
     token
   });
@@ -356,16 +438,11 @@ app.post('/api/rbac/check', (req, res) => {
   const mergedRoles = { ...schema.roles, ...customRoles };
   const roleDef = mergedRoles[role];
 
-  if (!roleDef) {
-    return res.json({ allowed: false, reason: 'ROLE_NOT_FOUND' });
-  }
-  if (roleDef.grantAll) {
-    return res.json({ allowed: true, priority: roleDef.priority || 100 });
-  }
+  if (!roleDef) return res.json({ allowed: false, reason: 'ROLE_NOT_FOUND' });
+  if (roleDef.grantAll) return res.json({ allowed: true, priority: roleDef.priority || 100 });
 
   const perms = roleDef.permissions || {};
   let allowed = Boolean(perms[permission]);
-
   if (!(permission in perms) && Array.isArray(schema.groups)) {
     for (const g of schema.groups) {
       const found = (g.permissions || []).find((p) => p.key === permission);
@@ -375,41 +452,34 @@ app.post('/api/rbac/check', (req, res) => {
       }
     }
   }
-
   return res.json({ allowed, priority: roleDef.priority || 10 });
 });
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const { message = '', engine = 'groq', systemPrompt = '', history = [], files = [] } = req.body || {};
+    const { message = '', systemPrompt = '', history = [], files = [] } = req.body || {};
     const hasFiles = Array.isArray(files) && files.length > 0;
     if (!message && !hasFiles) {
       return res.status(400).json({ error: 'الرسالة فارغة' });
     }
 
-    let result;
-    if (hasFiles) {
-      result = await callOpenRouter(message, systemPrompt, history, files);
-    } else if (engine === 'openrouter' || engine === 'gemini') {
-      try {
-        result = await callOpenRouter(message, systemPrompt, history);
-      } catch (e) {
-        console.error('OpenRouter failed, falling back to Groq:', e.message);
-        result = await callGroq(message, systemPrompt, history);
-      }
-    } else {
-      try {
-        result = await callGroq(message, systemPrompt, history);
-      } catch (e) {
-        console.error('Groq failed, falling back to OpenRouter:', e.message);
-        result = await callOpenRouter(message, systemPrompt, history);
-      }
-    }
+    const verified = verifyToken(req.headers.authorization);
+    const memoryKey = verified?.sub || 'anonymous';
+    const memoryContext = buildMemoryContext(memoryKey);
 
-    return res.json(result);
+    const result = await runIndomCoreEngine({
+      message,
+      systemPrompt,
+      history,
+      files,
+      memoryContext
+    });
+
+    updateUserMemory(memoryKey, message || 'مرفق', result.reply);
+    return res.json({ ...result, engineUsed: 'indom' });
   } catch (err) {
     console.error('Chat Error:', err);
-    return res.status(500).json({ error: 'حدث خطأ في الاتصال بالمحركات: ' + err.message });
+    return res.status(500).json({ error: 'تعذر إتمام الطلب عبر محرك indom: ' + err.message });
   }
 });
 
@@ -417,10 +487,9 @@ app.get('/api/health', (req, res) => {
   const schema = loadPermissionsSchema();
   res.json({
     ok: true,
+    engine: 'indom Core Engine',
     hasGroq: Boolean(process.env.GROQ_API_KEY),
-    groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
     hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
-    openRouterModel: process.env.OPENROUTER_MODEL || 'openrouter/free',
     hasAuthConfig: true,
     permissionsCount: schema.meta?.totalPermissions || 0
   });
