@@ -40,9 +40,7 @@
       font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
     }
 
-    .hidden {
-      display: none !important;
-    }
+    .hidden { display: none !important; }
 
     .auth-screen {
       min-height: 100dvh;
@@ -62,17 +60,8 @@
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
 
-    .brand-title {
-      margin: 0;
-      font-size: 28px;
-      font-weight: 800;
-    }
-
-    .brand-sub {
-      margin: 6px 0 16px;
-      color: var(--muted);
-      font-size: 14px;
-    }
+    .brand-title { margin: 0; font-size: 28px; font-weight: 800; }
+    .brand-sub { margin: 6px 0 16px; color: var(--muted); font-size: 14px; }
 
     .tabs {
       display: flex;
@@ -101,16 +90,8 @@
       color: #fff;
     }
 
-    .field {
-      margin-bottom: 14px;
-    }
-
-    .field label {
-      display: block;
-      font-size: 13px;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 
     .field input, select, textarea {
       width: 100%;
@@ -123,9 +104,7 @@
       outline: none;
     }
 
-    .field input:focus, select:focus, textarea:focus {
-      border-color: var(--accent);
-    }
+    .field input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 
     .btn {
       border: 0;
@@ -136,37 +115,18 @@
       cursor: pointer;
       color: #fff;
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
 
-    .btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .error-text { color: #fca5a5; font-size: 13px; margin: 10px 0 0; min-height: 18px; }
 
-    .btn-ghost {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .btn-danger {
-      background: rgba(239, 68, 68, 0.16);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.35);
-    }
-
-    .error-text {
-      color: #fca5a5;
-      font-size: 13px;
-      margin: 10px 0 0;
-      min-height: 18px;
-    }
-
-    .app-shell {
-      height: 100dvh;
-      display: flex;
-      flex-direction: column;
-    }
+    .app-shell { height: 100dvh; display: flex; flex-direction: column; }
 
     .topbar {
       display: flex;
@@ -178,13 +138,7 @@
       border-bottom: 1px solid var(--border);
     }
 
-    .topbar-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .role-badge {
       font-size: 12px;
       padding: 4px 10px;
@@ -194,15 +148,12 @@
       white-space: nowrap;
     }
 
-    .topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
 
     .toolbar {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
       padding: 8px 14px;
       background: rgba(25, 21, 43, 0.75);
@@ -210,12 +161,7 @@
       font-size: 13px;
     }
 
-    .toolbar select {
-      width: auto;
-      padding: 6px 10px;
-      font-size: 13px;
-      border-radius: 10px;
-    }
+    .toolbar select { width: auto; padding: 6px 10px; font-size: 13px; border-radius: 10px; }
 
     .status-pill {
       display: inline-flex;
@@ -227,12 +173,7 @@
       color: var(--muted);
     }
 
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--muted);
-    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
     .dot.ok { background: var(--ok); }
     .dot.warn { background: var(--danger); }
 
@@ -266,10 +207,24 @@
       border: 1px solid var(--border);
     }
 
-    .msg-meta {
+    .msg-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
       font-size: 11px;
       color: var(--muted);
-      margin-top: 6px;
+    }
+
+    .speak-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
     }
 
     .composer {
@@ -287,7 +242,22 @@
       align-items: flex-end;
     }
 
+    .icon-btn {
+      width: 46px;
+      height: 46px;
+      padding: 0;
+      border-radius: 13px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn.recording {
+      border-color: var(--danger);
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.2);
+    }
+
     .composer textarea {
+      flex: 1;
       min-height: 46px;
       max-height: 140px;
       resize: none;
@@ -311,7 +281,7 @@
     .drawer {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.65);
+      background: rgba(0, 0, 0, 0.7);
       display: grid;
       place-items: center;
       padding: 16px;
@@ -320,8 +290,8 @@
 
     .drawer-card {
       width: 100%;
-      max-width: 520px;
-      max-height: 85dvh;
+      max-width: 540px;
+      max-height: 86dvh;
       overflow-y: auto;
       background: var(--panel);
       border: 1px solid var(--border);
@@ -330,19 +300,22 @@
     }
 
     .perm-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      display: flex;
+      flex-direction: column;
       gap: 8px;
       margin-top: 12px;
-      font-size: 12px;
+      font-size: 13px;
     }
 
     .perm-item {
-      padding: 8px;
-      border-radius: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
       background: var(--panel-2);
       border: 1px solid var(--border);
-      color: var(--muted);
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
   </style>
 </head>
@@ -357,39 +330,32 @@
         <button id="tabRegister" class="tab-btn" type="button">إنشاء حساب</button>
       </div>
 
-      <!-- نموذج تسجيل الدخول -->
       <form id="loginForm">
         <div class="field">
           <label for="identifierInput">اسم المستخدم أو البريد الإلكتروني</label>
-          <input id="identifierInput" type="text" autocomplete="username" required placeholder="مثال: فرج" />
+          <input id="identifierInput" type="text" autocomplete="username" required placeholder="اسم المستخدم" />
         </div>
-
         <div class="field">
           <label for="passwordInput">كلمة المرور</label>
           <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="••••••••" />
         </div>
-
         <button id="loginBtn" class="btn" type="submit" style="width: 100%;">دخول</button>
         <p id="loginError" class="error-text"></p>
       </form>
 
-      <!-- نموذج إنشاء حساب -->
       <form id="registerForm" class="hidden">
         <div class="field">
           <label for="regUsername">اسم المستخدم</label>
-          <input id="regUsername" type="text" required placeholder="مثال: أحمد" />
+          <input id="regUsername" type="text" required placeholder="اسم المستخدم" />
         </div>
-
         <div class="field">
           <label for="regEmail">البريد الإلكتروني (اختياري)</label>
           <input id="regEmail" type="email" placeholder="user@example.com" />
         </div>
-
         <div class="field">
           <label for="regPassword">كلمة المرور</label>
           <input id="regPassword" type="password" required minlength="6" placeholder="6 أحرف على الأقل" />
         </div>
-
         <button id="registerBtn" class="btn" type="submit" style="width: 100%;">إنشاء حساب</button>
         <p id="registerError" class="error-text"></p>
       </form>
@@ -418,10 +384,11 @@
         <option value="openrouter">OpenRouter ✦</option>
       </select>
 
-      <label class="btn btn-ghost" style="padding: 6px 10px; font-size: 13px; cursor: pointer;">
-        إرفاق ملف
-        <input id="fileInput" type="file" multiple class="hidden" />
-      </label>
+      <select id="voiceGenderSelect" title="صوت المساعد">
+        <option value="female">صوت: أنثى</option>
+        <option value="male">صوت: ذكر</option>
+        <option value="off">الصوت: إيقاف</option>
+      </select>
 
       <button id="clearChatBtn" class="btn btn-ghost" type="button" style="padding: 6px 10px; font-size: 13px;">مسح المحادثة</button>
 
@@ -440,8 +407,16 @@
     <form id="chatForm" class="composer">
       <div id="filesPreview" class="files-preview"></div>
       <div class="composer-row">
+        <label class="btn btn-ghost icon-btn" title="إرفاق صورة أو ملف" style="cursor: pointer;">
+          📎
+          <input id="fileInput" type="file" accept="image/*,.txt,.md,.json,.csv,.pdf" multiple class="hidden" />
+        </label>
+
+        <button id="micBtn" class="btn btn-ghost icon-btn" type="button" title="التحدث مع indom">🎙️</button>
+
         <textarea id="messageInput" placeholder="اكتب رسالتك هنا..."></textarea>
-        <button id="sendBtn" class="btn" type="submit">إرسال</button>
+
+        <button id="sendOrStopBtn" class="btn icon-btn" type="submit" title="إرسال">↑</button>
       </div>
     </form>
   </section>
@@ -468,11 +443,16 @@
   <script>
     const SESSION_KEY = 'indom_session_v1';
     const PROMPT_KEY = 'indom_system_prompt_v1';
+    const VOICE_KEY = 'indom_voice_gender_v1';
 
     let session = null;
     let history = [];
     let attachedFiles = [];
     let permissionsSchema = null;
+    let activeAbortController = null;
+    let isGenerating = false;
+    let recognition = null;
+    let isListening = false;
 
     const tabLogin = document.getElementById('tabLogin');
     const tabRegister = document.getElementById('tabRegister');
@@ -489,7 +469,9 @@
     const userBadge = document.getElementById('userBadge');
     const logoutBtn = document.getElementById('logoutBtn');
     const engineSelect = document.getElementById('engineSelect');
+    const voiceGenderSelect = document.getElementById('voiceGenderSelect');
     const fileInput = document.getElementById('fileInput');
+    const micBtn = document.getElementById('micBtn');
     const filesPreview = document.getElementById('filesPreview');
     const clearChatBtn = document.getElementById('clearChatBtn');
     const healthDot = document.getElementById('healthDot');
@@ -497,7 +479,7 @@
     const chatArea = document.getElementById('chatArea');
     const chatForm = document.getElementById('chatForm');
     const messageInput = document.getElementById('messageInput');
-    const sendBtn = document.getElementById('sendBtn');
+    const sendOrStopBtn = document.getElementById('sendOrStopBtn');
 
     const settingsDrawer = document.getElementById('settingsDrawer');
     const openSettingsBtn = document.getElementById('openSettingsBtn');
@@ -506,6 +488,59 @@
     const savePromptBtn = document.getElementById('savePromptBtn');
     const permissionsSummary = document.getElementById('permissionsSummary');
     const permissionsGrid = document.getElementById('permissionsGrid');
+
+    voiceGenderSelect.value = localStorage.getItem(VOICE_KEY) || 'female';
+    voiceGenderSelect.addEventListener('change', () => {
+      localStorage.setItem(VOICE_KEY, voiceGenderSelect.value);
+      if (voiceGenderSelect.value === 'off' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    function setSendButtonMode(generating) {
+      isGenerating = generating;
+      if (generating) {
+        sendOrStopBtn.type = 'button';
+        sendOrStopBtn.textContent = '■';
+        sendOrStopBtn.title = 'إيقاف المحادثة';
+      } else {
+        sendOrStopBtn.type = 'submit';
+        sendOrStopBtn.textContent = '↑';
+        sendOrStopBtn.title = 'إرسال';
+      }
+    }
+
+    sendOrStopBtn.addEventListener('click', () => {
+      if (isGenerating && activeAbortController) {
+        activeAbortController.abort();
+      }
+    });
+
+    function pickVoice(gender) {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const arVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('ar'));
+      const pool = arVoices.length ? arVoices : voices;
+      if (!pool.length) return null;
+
+      const femaleHints = ['female', 'laila', 'salma', 'fatima', 'sana', 'zeina', 'maryam', 'hoda', 'siri'];
+      const maleHints = ['male', 'tarik', 'majed', 'omar', 'ali', 'hamed', 'farid'];
+      const hints = gender === 'male' ? maleHints : femaleHints;
+      return pool.find(v => hints.some(h => (v.name || '').toLowerCase().includes(h))) || pool[0];
+    }
+
+    function speakText(text) {
+      const mode = voiceGenderSelect.value;
+      if (mode === 'off' || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(String(text || ''));
+      utter.lang = 'ar-SA';
+      utter.pitch = mode === 'male' ? 0.85 : 1.15;
+      utter.rate = 1.0;
+      const voice = pickVoice(mode);
+      if (voice) utter.voice = voice;
+      window.speechSynthesis.speak(utter);
+    }
 
     function setAuthTab(mode) {
       const isLogin = mode === 'login';
@@ -548,16 +583,26 @@
       }
     }
 
-    function appendMessage(role, content, meta = '') {
+    function appendMessage(role, content, showSpeak = false) {
       const div = document.createElement('div');
       div.className = `msg ${role}`;
       div.innerHTML = role === 'assistant' ? formatReply(content) : escapeHtml(content).replace(/\n/g, '<br>');
-      if (meta) {
-        const m = document.createElement('div');
-        m.className = 'msg-meta';
-        m.textContent = meta;
-        div.appendChild(m);
+
+      if (role === 'assistant' && showSpeak) {
+        const footer = document.createElement('div');
+        footer.className = 'msg-footer';
+        const brand = document.createElement('span');
+        brand.textContent = 'indom';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'speak-btn';
+        btn.textContent = '🔊 استماع';
+        btn.addEventListener('click', () => speakText(content));
+        footer.appendChild(brand);
+        footer.appendChild(btn);
+        div.appendChild(footer);
       }
+
       chatArea.appendChild(div);
       chatArea.scrollTop = chatArea.scrollHeight;
     }
@@ -616,7 +661,7 @@
           const allowed = Boolean(roleDef.grantAll || roleDef.permissions?.[p.key] || p.default?.[session?.role]);
           const item = document.createElement('div');
           item.className = 'perm-item';
-          item.textContent = `${allowed ? '✓' : '✕'} ${p.label || p.key}`;
+          item.innerHTML = `<span>${p.label || p.key}</span><strong>${allowed ? '✓' : '✕'}</strong>`;
           permissionsGrid.appendChild(item);
         }
       }
@@ -639,10 +684,8 @@
       e.preventDefault();
       loginError.textContent = '';
       loginBtn.disabled = true;
-
       const identifier = document.getElementById('identifierInput').value.trim();
       const password = document.getElementById('passwordInput').value;
-
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -664,11 +707,9 @@
       e.preventDefault();
       registerError.textContent = '';
       registerBtn.disabled = true;
-
       const username = document.getElementById('regUsername').value.trim();
       const email = document.getElementById('regEmail').value.trim();
       const password = document.getElementById('regPassword').value;
-
       try {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
@@ -687,8 +728,6 @@
     });
 
     guestBtn.addEventListener('click', async () => {
-      loginError.textContent = '';
-      registerError.textContent = '';
       guestBtn.disabled = true;
       try {
         const res = await fetch('/api/auth/login', {
@@ -712,9 +751,45 @@
       history = [];
       attachedFiles = [];
       filesPreview.innerHTML = '';
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       appShell.classList.add('hidden');
       authScreen.classList.remove('hidden');
       setAuthTab('login');
+    });
+
+    micBtn.addEventListener('click', () => {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        appendMessage('assistant', 'المتصفح الحالي لا يدعم الإملاء الصوتي المباشر؛ استخدم ميكروفون الكيبورد.');
+        return;
+      }
+      if (isListening && recognition) {
+        recognition.stop();
+        return;
+      }
+      recognition = new SpeechRec();
+      recognition.lang = 'ar-SA';
+      recognition.interimResults = false;
+      recognition.onstart = () => {
+        isListening = true;
+        micBtn.classList.add('recording');
+      };
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        if (transcript) {
+          messageInput.value = messageInput.value ? `${messageInput.value} ${transcript}` : transcript;
+          messageInput.focus();
+        }
+      };
+      recognition.onend = () => {
+        isListening = false;
+        micBtn.classList.remove('recording');
+      };
+      recognition.onerror = () => {
+        isListening = false;
+        micBtn.classList.remove('recording');
+      };
+      recognition.start();
     });
 
     fileInput.addEventListener('change', async () => {
@@ -758,10 +833,11 @@
 
     chatForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (isGenerating) return;
+
       const message = messageInput.value.trim();
       if (!message && attachedFiles.length === 0) return;
 
-      sendBtn.disabled = true;
       appendMessage('user', message || 'مرفق للتحليل');
       messageInput.value = '';
 
@@ -777,6 +853,9 @@
       fileInput.value = '';
       filesPreview.innerHTML = '';
 
+      activeAbortController = new AbortController();
+      setSendButtonMode(true);
+
       try {
         const headers = { 'Content-Type': 'application/json' };
         if (session?.token) headers.Authorization = `Bearer ${session.token}`;
@@ -784,18 +863,24 @@
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers,
-          body: JSON.stringify(payload)
+          body: JSON.stringify(payload),
+          signal: activeAbortController.signal
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'فشل الاتصال بالمحركات');
 
-        const meta = `${data.engineUsed || engineSelect.value} • ${data.usedMs || 0}ms`;
-        appendMessage('assistant', data.reply, meta);
+        appendMessage('assistant', data.reply, true);
         history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
+        speakText(data.reply);
       } catch (err) {
-        appendMessage('assistant', `تعذر إتمام الطلب: ${err.message}`);
+        if (err.name === 'AbortError') {
+          appendMessage('assistant', 'تم إيقاف الرد.', false);
+        } else {
+          appendMessage('assistant', `تعذر إتمام الطلب: ${err.message}`, false);
+        }
       } finally {
-        sendBtn.disabled = false;
+        activeAbortController = null;
+        setSendButtonMode(false);
       }
     });
 
