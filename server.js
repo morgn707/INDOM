@@ -6,7 +6,7 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 
 const DEFAULT_SYSTEM_PROMPT =
-  'أنت indom (إندوم)، مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. لا تذكر اسم أي شركة أو نموذج آخر، وعرّف عن نفسك دائماً باسم indom. استخدم الإيموجيات المناسبة باعتدال.';
+  'أنت indom (إندوم)، مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. لا تذكر اسم أي شركة أو نموذج آخر، وعرّف عن نفسك دائماً باسم indom. اكتب باللغة العربية بوضوح ولا تدمج حروفاً لاتينية داخل الكلمات العربية أو تضيف رموزاً من لغات أخرى مثل الصينية أو اليابانية أو الكورية. استخدم الإيموجيات المناسبة باعتدال.';
 
 const FALLBACK_PERMISSIONS_SCHEMA = {
   version: 1,
@@ -19,6 +19,20 @@ const FALLBACK_PERMISSIONS_SCHEMA = {
   },
   groups: []
 };
+
+function sanitizeReplyText(text) {
+  if (!text) return 'لم أتمكن من توليد رد.';
+  return String(text)
+    // إزالة الأحرف الصينية واليابانية والكورية الشاردة
+    .replace(/[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]+/g, '')
+    // إزالة الحروف اللاتينية الملتصقة مباشرة وسط أو نهاية كلمة عربية
+    .replace(/([\u0600-\u06FF])[A-Za-z]{2,}(?=[\s\.,،؛:!؟"']|$)/g, '$1')
+    .replace(/(^|[\s\.,،؛:!؟"'])[A-Za-z]{2,}([\u0600-\u06FF])/g, '$1$2')
+    // تنظيف المسافات الزائدة الناتجة عن الحذف
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 function loadPermissionsSchema() {
   const schemaPath = path.join(__dirname, 'roles-permissions.json');
@@ -36,19 +50,21 @@ function loadPermissionsSchema() {
 function fetchWithTimeout(url, options, timeoutMs = 20000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    setTimeout(() => clearTimeout(id), 0);
-  }
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
 }
 
 async function callGroq(message, systemPrompt, history = []) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY غير مضاف في Vercel');
 
+  const languageGuard =
+    'التزام صارم باللغة: اكتب باللغة العربية فقط (أو مصطلحات تقنية شائعة منفصلة عند الضرورة فقط)، ولا تدمج حروفاً إنجليزية داخل الكلمات العربية ولا تضف أي رموز صينية أو آسيوية.';
+
   const messages = [
-    { role: 'system', content: systemPrompt || DEFAULT_SYSTEM_PROMPT },
+    {
+      role: 'system',
+      content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}\n${languageGuard}`
+    },
     ...history.slice(-6).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
@@ -68,7 +84,9 @@ async function callGroq(message, systemPrompt, history = []) {
       body: JSON.stringify({
         model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
         messages,
-        temperature: 0.6,
+        temperature: 0.4,
+        frequency_penalty: 0.4,
+        presence_penalty: 0.2,
         max_tokens: 1024
       })
     },
@@ -81,8 +99,9 @@ async function callGroq(message, systemPrompt, history = []) {
   }
 
   const data = await res.json();
+  const rawReply = data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.';
   return {
-    reply: data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.',
+    reply: sanitizeReplyText(rawReply),
     engineUsed: 'Groq 🚀',
     usedMs: Date.now() - start
   };
@@ -134,7 +153,7 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
         'HTTP-Referer': 'https://indom-ai.vercel.app',
         'X-Title': 'indom AI'
       },
-      body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 1500 })
+      body: JSON.stringify({ model, messages, temperature: 0.5, max_tokens: 1500 })
     },
     20000
   );
@@ -145,8 +164,9 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   }
 
   const data = await res.json();
+  const rawReply = data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.';
   return {
-    reply: data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.',
+    reply: sanitizeReplyText(rawReply),
     engineUsed: 'OpenRouter ✦',
     usedMs: Date.now() - start
   };
