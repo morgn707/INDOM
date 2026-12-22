@@ -1,1135 +1,671 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>indom — منصة الذكاء الاصطناعي</title>
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 
-  <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#9f7aea" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="indom" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icon-192.png" />
+const app = express();
+app.use(express.json({ limit: '10mb' }));
 
-  <style>
-    :root {
-      --bg: #0f0d1a;
-      --panel: #19152b;
-      --panel-2: #241f3d;
-      --border: rgba(255, 255, 255, 0.12);
-      --text: #f5f3ff;
-      --muted: #a69ec7;
-      --accent: #9f7aea;
-      --accent-2: #7c3aed;
-      --danger: #ef4444;
-      --ok: #22c55e;
+const DEFAULT_SYSTEM_PROMPT =
+  'أنت indom (إندوم)، مساعد ذكاء اصطناعي احترافي وسريع باللغة العربية. لا تذكر اسم أي شركة أو نموذج آخر، وعرّف عن نفسك دائماً باسم indom. اكتب باللغة العربية بوضوح ولا تدمج حروفاً لاتينية داخل الكلمات العربية أو تضيف رموزاً من لغات أخرى مثل الصينية أو اليابانية أو الكورية. استخدم الإيموجيات المناسبة باعتدال.';
+
+const FALLBACK_PERMISSIONS_SCHEMA = {
+  version: 2,
+  meta: { platform: 'indom', totalPermissions: 72, groupsCount: 12 },
+  roles: {
+    Owner: { label: 'الأونر', priority: 100, color: '#9f7aea', grantAll: true, locked: true },
+    Admin: { label: 'إداري', priority: 80, color: '#63b3ed', grantAll: false, locked: false },
+    Moderator: { label: 'مشرف', priority: 50, color: '#48bb78', grantAll: false, locked: false },
+    Member: { label: 'عضو', priority: 10, color: '#a09cb8', grantAll: false, locked: true }
+  },
+  groups: []
+};
+
+const USERS_FILE = path.join(__dirname, 'users-store.json');
+const MEMORY_FILE = path.join(__dirname, 'indom-memory.json');
+const AUDIT_FILE = path.join(__dirname, 'auth-audit-log.json');
+
+let memoryUsers = [];
+let indomMemoryStore = {};
+let auditLogs = [];
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      return parsed ?? fallback;
     }
-
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
-    }
-
-    .hidden { display: none !important; }
-
-    .auth-screen {
-      min-height: 100dvh;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      background: radial-gradient(circle at top, rgba(159, 122, 234, 0.2), transparent 55%), var(--bg);
-    }
-
-    .auth-card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 24px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-    }
-
-    .brand-title { margin: 0; font-size: 28px; font-weight: 800; }
-    .brand-sub { margin: 6px 0 16px; color: var(--muted); font-size: 14px; }
-
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-      background: var(--panel-2);
-      padding: 4px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-    }
-
-    .tab-btn {
-      flex: 1;
-      border: 0;
-      border-radius: 9px;
-      padding: 9px 12px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      background: transparent;
-      color: var(--muted);
-    }
-
-    .tab-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
-
-    .field { margin-bottom: 14px; }
-    .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-
-    .field input, select, textarea {
-      width: 100%;
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 14px;
-      font-size: 15px;
-      outline: none;
-    }
-
-    .field input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-
-    .btn {
-      border: 0;
-      border-radius: 12px;
-      padding: 12px 16px;
-      font-size: 15px;
-      font-weight: 700;
-      cursor: pointer;
-      color: #fff;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
-    .btn-live { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.45); }
-    .error-text { color: #fca5a5; font-size: 13px; margin: 10px 0 0; min-height: 18px; }
-
-    .app-shell { height: 100dvh; display: flex; flex-direction: column; }
-
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      flex-wrap: wrap;
-    }
-
-    .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .role-badge {
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(159, 122, 234, 0.22);
-      color: #e9d5ff;
-      white-space: nowrap;
-    }
-
-    .topbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      background: rgba(25, 21, 43, 0.75);
-      border-bottom: 1px solid var(--border);
-      font-size: 13px;
-    }
-
-    .toolbar select { width: auto; padding: 6px 10px; font-size: 13px; border-radius: 10px; }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      border-radius: 10px;
-      background: var(--panel-2);
-      color: var(--muted);
-    }
-
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-    .dot.ok { background: var(--ok); }
-    .dot.warn { background: var(--danger); }
-
-    .chat-area {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .msg {
-      max-width: 88%;
-      padding: 12px 14px;
-      border-radius: 16px;
-      line-height: 1.65;
-      font-size: 15px;
-      word-wrap: break-word;
-    }
-
-    .msg.user {
-      align-self: flex-start;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #fff;
-    }
-
-    .msg.assistant {
-      align-self: flex-end;
-      background: var(--panel);
-      border: 1px solid var(--border);
-    }
-
-    .msg-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 8px;
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .speak-btn {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 4px 9px;
-      font-size: 11px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .composer {
-      padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
-      background: var(--panel);
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .composer-row { display: flex; gap: 8px; align-items: flex-end; }
-    .icon-btn { width: 46px; height: 46px; padding: 0; border-radius: 13px; flex-shrink: 0; }
-    .icon-btn.recording { border-color: var(--danger); color: #fca5a5; background: rgba(239, 68, 68, 0.2); }
-    .composer textarea { flex: 1; min-height: 46px; max-height: 140px; resize: none; }
-
-    .files-preview { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
-    .file-chip { background: var(--panel-2); border: 1px solid var(--border); padding: 4px 8px; border-radius: 8px; }
-
-    .drawer {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.72);
-      display: grid;
-      place-items: center;
-      padding: 16px;
-      z-index: 50;
-    }
-
-    .drawer-card {
-      width: 100%;
-      max-width: 600px;
-      max-height: 88dvh;
-      overflow-y: auto;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px;
-    }
-
-    .perm-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; font-size: 13px; }
-    .perm-item {
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .status-dot {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 9px;
-      border-radius: 999px;
-    }
-    .status-dot.in { background: rgba(34, 197, 94, 0.18); color: #86efac; }
-    .status-dot.out { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
-    .status-dot::before {
-      content: "";
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-
-    .svg-ico { width: 18px; height: 18px; display: block; }
-  </style>
-</head>
-<body>
-  <section id="authScreen" class="auth-screen">
-    <div class="auth-card">
-      <h1 class="brand-title">indom</h1>
-      <p class="brand-sub">دخول موثق عبر السيرفر، إنشاء حساب جديد، أو دخول كضيف</p>
-
-      <div class="tabs">
-        <button id="tabLogin" class="tab-btn active" type="button">تسجيل دخول</button>
-        <button id="tabRegister" class="tab-btn" type="button">إنشاء حساب</button>
-      </div>
-
-      <form id="loginForm">
-        <div class="field">
-          <label for="identifierInput">اسم المستخدم أو البريد الإلكتروني</label>
-          <input id="identifierInput" type="text" autocomplete="username" required placeholder="اسم المستخدم" />
-        </div>
-        <div class="field">
-          <label for="passwordInput">كلمة المرور</label>
-          <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="••••••••" />
-        </div>
-        <button id="loginBtn" class="btn" type="submit" style="width: 100%;">دخول</button>
-        <p id="loginError" class="error-text"></p>
-      </form>
-
-      <form id="registerForm" class="hidden">
-        <div class="field">
-          <label for="regUsername">اسم المستخدم</label>
-          <input id="regUsername" type="text" required placeholder="اسم المستخدم" />
-        </div>
-        <div class="field">
-          <label for="regEmail">البريد الإلكتروني</label>
-          <input id="regEmail" type="email" required placeholder="user@example.com" />
-        </div>
-        <div class="field">
-          <label for="regPassword">كلمة المرور</label>
-          <input id="regPassword" type="password" required minlength="6" placeholder="6 أحرف على الأقل" />
-        </div>
-        <button id="registerBtn" class="btn" type="submit" style="width: 100%;">إنشاء حساب</button>
-        <p id="registerError" class="error-text"></p>
-      </form>
-
-      <button id="guestBtn" class="btn btn-ghost" type="button" style="width: 100%; margin-top: 10px;">
-        دخول كضيف (Member)
-      </button>
-    </div>
-  </section>
-
-  <section id="appShell" class="app-shell hidden">
-    <header class="topbar">
-      <div class="topbar-left">
-        <strong>indom</strong>
-        <span id="userBadge" class="role-badge">Owner</span>
-      </div>
-      <div class="topbar-actions">
-        <button id="openLogsBtn" class="btn btn-ghost hidden" type="button" style="padding: 8px 10px; font-size: 12px;">اللوق</button>
-        <button id="openSettingsBtn" class="btn btn-ghost" type="button" style="padding: 8px 10px; font-size: 12px;">الصلاحيات</button>
-        <button id="logoutBtn" class="btn btn-danger" type="button" style="padding: 8px 10px; font-size: 12px;">خروج</button>
-      </div>
-    </header>
-
-    <div class="toolbar">
-      <button id="liveVoiceBtn" class="btn btn-ghost" type="button" style="padding: 6px 10px; font-size: 13px;">
-        مكالمة صوتية: مغلقة
-      </button>
-
-      <select id="voiceGenderSelect" title="صوت المساعد">
-        <option value="female">صوت: أنثى</option>
-        <option value="male">صوت: ذكر</option>
-        <option value="off">الصوت: إيقاف</option>
-      </select>
-
-      <button id="clearChatBtn" class="btn btn-ghost" type="button" style="padding: 6px 10px; font-size: 13px;">مسح المحادثة</button>
-
-      <span class="status-pill">
-        <span id="healthDot" class="dot"></span>
-        <span id="healthText">جاري الفحص...</span>
-      </span>
-    </div>
-
-    <main id="chatArea" class="chat-area">
-      <div class="msg assistant">
-        أهلاً بك في <strong>indom</strong>. جلستك محفوظة حتى تضغط <strong>خروج</strong>.
-      </div>
-    </main>
-
-    <form id="chatForm" class="composer">
-      <div id="filesPreview" class="files-preview"></div>
-      <div class="composer-row">
-        <label class="btn btn-ghost icon-btn" title="إرفاق صورة أو ملف" style="cursor: pointer;">
-          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-          </svg>
-          <input id="fileInput" type="file" accept="image/*,.txt,.md,.json,.csv,.pdf" multiple class="hidden" />
-        </label>
-
-        <button id="micBtn" class="btn btn-ghost icon-btn" type="button" title="التحدث مع indom">
-          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="2" width="6" height="12" rx="3"/>
-            <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/>
-          </svg>
-        </button>
-
-        <textarea id="messageInput" placeholder="اكتب رسالتك هنا..."></textarea>
-
-        <button id="sendOrStopBtn" class="btn icon-btn" type="submit" title="إرسال">
-          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M12 19V5M5 12l7-7 7 7"/>
-          </svg>
-        </button>
-      </div>
-    </form>
-  </section>
-
-  <!-- درج الصلاحيات وإعدادات المطور -->
-  <div id="settingsDrawer" class="drawer hidden">
-    <div class="drawer-card">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h3 style="margin: 0;">الصلاحيات وإعدادات المطور</h3>
-        <button id="closeSettingsBtn" class="btn btn-ghost" type="button" style="padding: 6px 12px;">إغلاق</button>
-      </div>
-
-      <div class="field" style="margin-top: 14px;">
-        <label for="modeSelect">الوضع</label>
-        <select id="modeSelect">
-          <option value="normal">شخص عادي (يمكنه الخروج في أي وقت)</option>
-          <option value="developer">وضع المطور (أدوات وتشخيص متقدم)</option>
-        </select>
-        <small style="color: var(--muted); display: block; margin-top: 6px;">
-          ملاحظة: زر «خروج» متاح دائماً في الأعلى ولا يتم حجبه.
-        </small>
-      </div>
-
-      <div id="devPanel" class="hidden" style="margin-bottom: 14px; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); font-size: 13px;">
-        <strong>تشخيص المطور:</strong>
-        <div id="devStats" style="color: var(--muted); margin-top: 6px;"></div>
-      </div>
-
-      <div class="field">
-        <label for="systemPromptInput">تعليمات النظام (System Prompt)</label>
-        <textarea id="systemPromptInput" rows="4" placeholder="أنت indom مساعد ذكاء اصطناعي احترافي باللغة العربية..."></textarea>
-      </div>
-
-      <button id="savePromptBtn" class="btn" type="button">حفظ التعليمات</button>
-
-      <div id="permissionsSummary" style="margin-top: 16px; color: var(--muted); font-size: 13px;"></div>
-      <div id="permissionsGrid" class="perm-list"></div>
-    </div>
-  </div>
-
-  <!-- درج اللوق وإدارة الرتب -->
-  <div id="logsDrawer" class="drawer hidden">
-    <div class="drawer-card">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h3 style="margin: 0;">سجل الدخول والرتب (اللوق)</h3>
-        <button id="closeLogsBtn" class="btn btn-ghost" type="button" style="padding: 6px 12px;">إغلاق</button>
-      </div>
-
-      <div class="field" style="margin-top: 14px;">
-        <input id="userSearchInput" type="search" placeholder="ابحث بالاسم أو البريد الإلكتروني..." />
-      </div>
-
-      <div id="usersList" class="perm-list"></div>
-
-      <h4 style="margin: 18px 0 6px;">آخر الأحداث</h4>
-      <div id="auditList" class="perm-list"></div>
-    </div>
-  </div>
-
-  <script>
-    const SESSION_KEY = 'indom_session_v1';
-    const PROMPT_KEY = 'indom_system_prompt_v1';
-    const VOICE_KEY = 'indom_voice_gender_v1';
-    const MODE_KEY = 'indom_user_mode_v1';
-
-    const STOP_SVG = '<svg class="svg-ico" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
-    const SEND_SVG = '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-    const SPEAKER_SVG = '<svg style="width:13px;height:13px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
-
-    let session = null;
-    let history = [];
-    let attachedFiles = [];
-    let permissionsSchema = null;
-    let activeAbortController = null;
-    let isGenerating = false;
-    let typeTimer = null;
-    let recognition = null;
-    let isListening = false;
-    let liveCallActive = false;
-    let currentAudioEl = null;
-    let voicesCache = [];
-
-    const tabLogin = document.getElementById('tabLogin');
-    const tabRegister = document.getElementById('tabRegister');
-    const loginForm = document.getElementById('loginForm');
-    const registerForm = document.getElementById('registerForm');
-    const loginBtn = document.getElementById('loginBtn');
-    const registerBtn = document.getElementById('registerBtn');
-    const loginError = document.getElementById('loginError');
-    const registerError = document.getElementById('registerError');
-    const guestBtn = document.getElementById('guestBtn');
-
-    const authScreen = document.getElementById('authScreen');
-    const appShell = document.getElementById('appShell');
-    const userBadge = document.getElementById('userBadge');
-    const openLogsBtn = document.getElementById('openLogsBtn');
-    const logoutBtn = document.getElementById('logoutBtn');
-    const liveVoiceBtn = document.getElementById('liveVoiceBtn');
-    const voiceGenderSelect = document.getElementById('voiceGenderSelect');
-    const fileInput = document.getElementById('fileInput');
-    const micBtn = document.getElementById('micBtn');
-    const filesPreview = document.getElementById('filesPreview');
-    const clearChatBtn = document.getElementById('clearChatBtn');
-    const healthDot = document.getElementById('healthDot');
-    const healthText = document.getElementById('healthText');
-    const chatArea = document.getElementById('chatArea');
-    const chatForm = document.getElementById('chatForm');
-    const messageInput = document.getElementById('messageInput');
-    const sendOrStopBtn = document.getElementById('sendOrStopBtn');
-
-    const settingsDrawer = document.getElementById('settingsDrawer');
-    const openSettingsBtn = document.getElementById('openSettingsBtn');
-    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
-    const modeSelect = document.getElementById('modeSelect');
-    const devPanel = document.getElementById('devPanel');
-    const devStats = document.getElementById('devStats');
-    const systemPromptInput = document.getElementById('systemPromptInput');
-    const savePromptBtn = document.getElementById('savePromptBtn');
-    const permissionsSummary = document.getElementById('permissionsSummary');
-    const permissionsGrid = document.getElementById('permissionsGrid');
-
-    const logsDrawer = document.getElementById('logsDrawer');
-    const closeLogsBtn = document.getElementById('closeLogsBtn');
-    const userSearchInput = document.getElementById('userSearchInput');
-    const usersList = document.getElementById('usersList');
-    const auditList = document.getElementById('auditList');
-
-    function refreshVoices() {
-      if (!('speechSynthesis' in window)) return [];
-      voicesCache = window.speechSynthesis.getVoices() || [];
-      return voicesCache;
-    }
-    if ('speechSynthesis' in window) {
-      refreshVoices();
-      window.speechSynthesis.onvoiceschanged = refreshVoices;
-    }
-
-    voiceGenderSelect.value = localStorage.getItem(VOICE_KEY) || 'female';
-    voiceGenderSelect.addEventListener('change', () => {
-      localStorage.setItem(VOICE_KEY, voiceGenderSelect.value);
-      stopAllAudio();
+  } catch (_) {}
+  return fallback;
+}
+
+function writeJsonSafe(filePath, data) {
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+  } catch (_) {}
+}
+
+function loadUsersStore() {
+  const parsed = readJsonSafe(USERS_FILE, memoryUsers);
+  if (Array.isArray(parsed)) memoryUsers = parsed;
+  return Array.isArray(memoryUsers) ? memoryUsers : [];
+}
+
+function saveUsersStore(users) {
+  memoryUsers = Array.isArray(users) ? users : [];
+  writeJsonSafe(USERS_FILE, memoryUsers);
+}
+
+function loadAuditLogs() {
+  const parsed = readJsonSafe(AUDIT_FILE, auditLogs);
+  if (Array.isArray(parsed)) auditLogs = parsed;
+  return Array.isArray(auditLogs) ? auditLogs : [];
+}
+
+function recordAuditEvent(evt) {
+  try {
+    const logs = loadAuditLogs();
+    logs.unshift({
+      id: `evt-${crypto.randomBytes(4).toString('hex')}`,
+      userId: evt.userId || 'unknown',
+      username: evt.username || 'مستخدم',
+      email: evt.email || '',
+      role: evt.role || 'Member',
+      action: evt.action || 'login',
+      at: new Date().toISOString()
     });
+    auditLogs = logs.slice(0, 300);
+    writeJsonSafe(AUDIT_FILE, auditLogs);
+  } catch (_) {}
+}
 
-    modeSelect.value = localStorage.getItem(MODE_KEY) || 'normal';
-    function applyUserMode() {
-      const isDev = modeSelect.value === 'developer';
-      devPanel.classList.toggle('hidden', !isDev);
-      if (isDev) {
-        devStats.textContent = `المستخدم: ${session?.username || '-'} | الرتبة: ${session?.role || '-'} | الرسائل بالجلسة: ${history.length}`;
-      }
+function loadIndomMemory() {
+  const parsed = readJsonSafe(MEMORY_FILE, indomMemoryStore);
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    indomMemoryStore = parsed;
+  }
+  return indomMemoryStore || {};
+}
+
+function saveIndomMemory() {
+  writeJsonSafe(MEMORY_FILE, indomMemoryStore);
+}
+
+function updateUserMemory(userKey, userMessage, assistantReply) {
+  try {
+    const store = loadIndomMemory();
+    const entry = store[userKey] || { facts: [], summary: '', turns: 0, updatedAt: '' };
+    const cleanMsg = String(userMessage || '').trim();
+    if (cleanMsg.length >= 6 && cleanMsg.length <= 240 && !entry.facts.includes(cleanMsg)) {
+      entry.facts.push(cleanMsg);
+      if (entry.facts.length > 80) entry.facts = entry.facts.slice(-80);
     }
-    modeSelect.addEventListener('change', () => {
-      localStorage.setItem(MODE_KEY, modeSelect.value);
-      applyUserMode();
-    });
+    const snippet = `س: ${cleanMsg.slice(0, 120)} | ج: ${String(assistantReply || '').slice(0, 160)}`;
+    entry.summary = `${entry.summary ? entry.summary + '\n' : ''}${snippet}`.slice(-2500);
+    entry.turns += 1;
+    entry.updatedAt = new Date().toISOString();
+    store[userKey] = entry;
+    indomMemoryStore = store;
+    saveIndomMemory();
+  } catch (_) {}
+}
 
-    function stopAllAudio() {
-      if (currentAudioEl) { currentAudioEl.pause(); currentAudioEl = null; }
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+function buildMemoryContext(userKey) {
+  try {
+    const store = loadIndomMemory();
+    const entry = store[userKey];
+    if (!entry || (!entry.facts?.length && !entry.summary)) return '';
+    const factsText = (entry.facts || []).slice(-15).map((f) => `- ${f}`).join('\n');
+    return `\n[ذاكرة indom الدائمة للمستخدم]\nنقاط محفوظة:\n${factsText}\nملخص سابق:\n${String(entry.summary || '').slice(-900)}`;
+  } catch (_) {
+    return '';
+  }
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password || ''), salt, 64).toString('hex');
+}
+
+function verifyPassword(password, salt, expectedHash) {
+  if (!salt || !expectedHash) return false;
+  const computed = crypto.scryptSync(String(password || ''), salt, 64);
+  const expected = Buffer.from(String(expectedHash), 'hex');
+  if (computed.length !== expected.length) return false;
+  return crypto.timingSafeEqual(computed, expected);
+}
+
+function getAuthSecret() {
+  return process.env.AUTH_SECRET || 'indom-dev-secret-change-in-vercel';
+}
+
+function signToken(payloadObj) {
+  const tokenPayload = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+  const sig = crypto.createHmac('sha256', getAuthSecret()).update(tokenPayload).digest('base64url');
+  return `${tokenPayload}.${sig}`;
+}
+
+function verifyToken(authHeader = '') {
+  try {
+    const raw = String(authHeader || '').replace(/^Bearer\s+/i, '').trim();
+    if (!raw || !raw.includes('.')) return null;
+    const [payloadB64, sig] = raw.split('.');
+    const expected = crypto.createHmac('sha256', getAuthSecret()).update(payloadB64).digest('base64url');
+    const a = Buffer.from(sig || '');
+    const b = Buffer.from(expected || '');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const data = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8'));
+    if (!data.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function sanitizeReplyText(text) {
+  if (!text) return 'لم أتمكن من توليد رد.';
+  return String(text)
+    .replace(/[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]+/g, '')
+    .replace(/([\u0600-\u06FF])[A-Za-z]{2,}(?=[\s\.,،؛:!؟"']|$)/g, '$1')
+    .replace(/(^|[\s\.,،؛:!؟"'])[A-Za-z]{2,}([\u0600-\u06FF])/g, '$1$2')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function loadPermissionsSchema() {
+  const schemaPath = path.join(__dirname, 'roles-permissions.json');
+  const parsed = readJsonSafe(schemaPath, null);
+  if (parsed && typeof parsed === 'object') return parsed;
+  return FALLBACK_PERMISSIONS_SCHEMA;
+}
+
+function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getOwnerAccount() {
+  return {
+    id: 'owner-1',
+    username: (process.env.OWNER_NAME || 'فرج').trim(),
+    email: (process.env.OWNER_EMAIL || '').trim().toLowerCase(),
+    password: process.env.OWNER_PASSWORD || '1q2w3e4r.ff',
+    role: 'Owner'
+  };
+}
+
+function getUsersWithStatus() {
+  const owner = getOwnerAccount();
+  const users = loadUsersStore();
+  const logs = loadAuditLogs();
+
+  const all = [
+    {
+      id: owner.id,
+      username: owner.username,
+      email: owner.email || 'owner@indom.local',
+      role: 'Owner',
+      online: false,
+      lastEventAt: null
+    },
+    ...users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      email: u.email || '',
+      role: u.role || 'Member',
+      online: Boolean(u.online),
+      lastEventAt: u.lastEventAt || u.createdAt || null
+    }))
+  ];
+
+  for (const acc of all) {
+    const lastAuthEvt = logs.find(
+      (e) =>
+        (e.action === 'login' || e.action === 'register' || e.action === 'logout') &&
+        ((e.userId && e.userId === acc.id) ||
+          (e.username && String(e.username).toLowerCase() === String(acc.username).toLowerCase()))
+    );
+    if (lastAuthEvt) {
+      acc.online = lastAuthEvt.action !== 'logout';
+      acc.lastEventAt = lastAuthEvt.at;
     }
+  }
+  return all;
+}
 
-    function updateLiveVoiceButton() {
-      liveVoiceBtn.className = liveCallActive ? 'btn btn-live' : 'btn btn-ghost';
-      liveVoiceBtn.textContent = liveCallActive ? 'مكالمة صوتية: نشطة' : 'مكالمة صوتية: مغلقة';
-    }
+async function callGroq(message, systemPrompt, history = [], memoryContext = '') {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error('GROQ_API_KEY غير مضاف');
 
-    liveVoiceBtn.addEventListener('click', () => {
-      liveCallActive = !liveCallActive;
-      updateLiveVoiceButton();
-      if (liveCallActive) {
-        if (voiceGenderSelect.value === 'off') {
-          voiceGenderSelect.value = 'female';
-          localStorage.setItem(VOICE_KEY, 'female');
-        }
-        startSpeechRecognition(true);
-      } else {
-        stopSpeechRecognition();
-        stopAllAudio();
-      }
-    });
+  const languageGuard =
+    'التزام صارم باللغة: اكتب باللغة العربية فقط ولا تدمج حروفاً إنجليزية داخل الكلمات العربية ولا تضف أي رموز صينية أو آسيوية.';
 
-    function setSendButtonMode(generating) {
-      isGenerating = generating;
-      if (generating) {
-        sendOrStopBtn.type = 'button';
-        sendOrStopBtn.innerHTML = STOP_SVG;
-        sendOrStopBtn.title = 'إيقاف المحادثة';
-      } else {
-        sendOrStopBtn.type = 'submit';
-        sendOrStopBtn.innerHTML = SEND_SVG;
-        sendOrStopBtn.title = 'إرسال';
-      }
-    }
+  const messages = [
+    { role: 'system', content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}\n${languageGuard}${memoryContext}` },
+    ...(Array.isArray(history) ? history.slice(-10) : []).map((m) => ({
+      role: m.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m.content || '')
+    })),
+    { role: 'user', content: String(message || '') }
+  ];
 
-    sendOrStopBtn.addEventListener('click', () => {
-      if (isGenerating) {
-        if (typeTimer) { clearInterval(typeTimer); typeTimer = null; }
-        if (activeAbortController) activeAbortController.abort();
-        stopAllAudio();
-        setSendButtonMode(false);
-      }
-    });
+  const start = Date.now();
+  const res = await fetchWithTimeout(
+    'https://api.groq.com/openai/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+        messages,
+        temperature: 0.4,
+        frequency_penalty: 0.4,
+        presence_penalty: 0.2,
+        max_tokens: 1200
+      })
+    },
+    15000
+  );
 
-    function pickVoice(gender) {
-      const voices = voicesCache.length ? voicesCache : refreshVoices();
-      if (!voices.length) return null;
-      const arVoices = voices.filter((v) => (v.lang || '').toLowerCase().startsWith('ar'));
-      const pool = arVoices.length ? arVoices : voices;
-      const femaleHints = ['female', 'woman', 'laila', 'salma', 'fatima', 'sana', 'zeina', 'maryam', 'hoda', 'siri', 'mageda', 'noura'];
-      const maleHints = ['male', 'man', 'tarik', 'majed', 'omar', 'ali', 'hamed', 'farid', 'tariq', 'mehdi'];
-      const hints = gender === 'male' ? maleHints : femaleHints;
-      return pool.find((v) => hints.some((h) => (v.name || '').toLowerCase().includes(h))) || pool[0];
-    }
+  if (!res.ok) throw new Error(`Groq Error ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  return {
+    reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
+    engineUsed: 'indom',
+    usedMs: Date.now() - start
+  };
+}
 
-    function splitForSpeech(text) {
-      const clean = String(text || '').replace(/[*#_`~]/g, '').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
-      if (!clean) return [];
-      return (clean.match(/[^.!?؟\n]+[.!?؟\n]?/g) || [clean]).map((p) => p.trim()).filter(Boolean).slice(0, 12);
-    }
+async function callOpenRouter(message, systemPrompt, history = [], files = [], memoryContext = '') {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw new Error('OPENROUTER_API_KEY غير مضاف');
 
-    async function speakWithServerFallback(text, gender) {
-      try {
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, gender })
-        });
-        if (!res.ok || !(res.headers.get('content-type') || '').includes('audio')) return false;
-        const blob = await res.blob();
-        if (!blob.size) return false;
-        stopAllAudio();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        currentAudioEl = audio;
-        return await new Promise((resolve) => {
-          audio.onended = () => { URL.revokeObjectURL(url); resolve(true); };
-          audio.onerror = () => { URL.revokeObjectURL(url); resolve(false); };
-          audio.play().catch(() => resolve(false));
-        });
-      } catch (_) {
-        return false;
-      }
-    }
+  const model = process.env.OPENROUTER_MODEL || 'openrouter/free';
+  const userContent = [{ type: 'text', text: String(message || 'حلل المرفقات وأعطني رد مفيد.') }];
 
-    function runBrowserSpeech(chunks, mode, voice, onDone) {
-      if (!('speechSynthesis' in window)) { if (onDone) onDone(); return; }
-      let idx = 0;
-      const speakNext = () => {
-        if (idx >= chunks.length) { if (onDone) onDone(); return; }
-        const utter = new SpeechSynthesisUtterance(chunks[idx++]);
-        utter.lang = voice?.lang || 'ar-SA';
-        utter.pitch = mode === 'male' ? 0.78 : 1.22;
-        utter.rate = mode === 'male' ? 0.96 : 1.04;
-        if (voice) utter.voice = voice;
-        utter.onend = speakNext;
-        utter.onerror = speakNext;
-        window.speechSynthesis.speak(utter);
-      };
-      speakNext();
-    }
-
-    function speakText(text, onDone) {
-      const mode = voiceGenderSelect.value;
-      if (mode === 'off') { if (onDone) onDone(); return; }
-      const chunks = splitForSpeech(text);
-      if (!chunks.length) { if (onDone) onDone(); return; }
-      stopAllAudio();
-
-      speakWithServerFallback(chunks.join(' '), mode).then((played) => {
-        if (played) { if (onDone) onDone(); return; }
-        runBrowserSpeech(chunks, mode, pickVoice(mode), onDone);
-      });
-    }
-
-    function stopSpeechRecognition() {
-      if (recognition) { try { recognition.stop(); } catch (_) {} }
-      isListening = false;
-      micBtn.classList.remove('recording');
-    }
-
-    function startSpeechRecognition(autoSend = false) {
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        appendAssistantTyped('المتصفح الحالي لا يدعم الإملاء الصوتي المباشر؛ استخدم ميكروفون الكيبورد.', false);
-        liveCallActive = false;
-        updateLiveVoiceButton();
-        return;
-      }
-      if (isListening) { stopSpeechRecognition(); return; }
-      stopAllAudio();
-
-      recognition = new SpeechRec();
-      recognition.lang = 'ar-SA';
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-      recognition.onstart = () => { isListening = true; micBtn.classList.add('recording'); };
-      recognition.onresult = (event) => {
-        const transcript = (event.results?.[0]?.[0]?.transcript || '').trim();
-        if (!transcript) return;
-        messageInput.value = transcript;
-        if (autoSend || liveCallActive) chatForm.requestSubmit();
-      };
-      recognition.onend = () => { isListening = false; micBtn.classList.remove('recording'); };
-      recognition.onerror = () => { isListening = false; micBtn.classList.remove('recording'); };
-      try { recognition.start(); } catch (_) {}
-    }
-
-    function setAuthTab(mode) {
-      const isLogin = mode === 'login';
-      tabLogin.classList.toggle('active', isLogin);
-      tabRegister.classList.toggle('active', !isLogin);
-      loginForm.classList.toggle('hidden', !isLogin);
-      registerForm.classList.toggle('hidden', isLogin);
-      loginError.textContent = '';
-      registerError.textContent = '';
-    }
-
-    tabLogin.addEventListener('click', () => setAuthTab('login'));
-    tabRegister.addEventListener('click', () => setAuthTab('register'));
-
-    function escapeHtml(str = '') {
-      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-
-    function formatReply(text = '') {
-      return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
-    }
-
-    // حفظ الجلسة في localStorage حتى يضغط المستخدم خروج صراحة
-    function saveSession(data) {
-      session = data;
-      if (data) localStorage.setItem(SESSION_KEY, JSON.stringify(data));
-      else localStorage.removeItem(SESSION_KEY);
-    }
-
-    function loadSession() {
-      try {
-        const raw = localStorage.getItem(SESSION_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function appendUserMessage(content) {
-      const div = document.createElement('div');
-      div.className = 'msg user';
-      div.innerHTML = escapeHtml(content).replace(/\n/g, '<br>');
-      chatArea.appendChild(div);
-      chatArea.scrollTop = chatArea.scrollHeight;
-    }
-
-    function appendAssistantTyped(fullText, showSpeak = true) {
-      return new Promise((resolve) => {
-        const div = document.createElement('div');
-        div.className = 'msg assistant';
-        const body = document.createElement('div');
-        div.appendChild(body);
-        chatArea.appendChild(div);
-
-        const text = String(fullText || '');
-        let i = 0;
-        const step = text.length > 500 ? 4 : 2;
-
-        typeTimer = setInterval(() => {
-          i = Math.min(text.length, i + step);
-          body.innerHTML = formatReply(text.slice(0, i));
-          chatArea.scrollTop = chatArea.scrollHeight;
-          if (i >= text.length) {
-            clearInterval(typeTimer);
-            typeTimer = null;
-            if (showSpeak) {
-              const footer = document.createElement('div');
-              footer.className = 'msg-footer';
-              const brand = document.createElement('span');
-              brand.textContent = 'indom';
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = 'speak-btn';
-              btn.innerHTML = `${SPEAKER_SVG}<span>استماع</span>`;
-              btn.addEventListener('click', () => speakText(text));
-              footer.appendChild(brand);
-              footer.appendChild(btn);
-              div.appendChild(footer);
-            }
-            resolve();
-          }
-        }, 22);
-      });
-    }
-
-    async function checkHealth() {
-      try {
-        const res = await fetch('/api/health');
-        const data = await res.json();
-        if (data.ok && (data.hasGroq || data.hasOpenRouter)) {
-          healthDot.className = 'dot ok';
-          healthText.textContent = 'متصل وجاهز';
+  if (Array.isArray(files) && files.length > 0) {
+    for (const f of files) {
+      if (f && f.base64) {
+        const mime = f.type || 'application/octet-stream';
+        if (mime.startsWith('image/')) {
+          userContent.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${f.base64}` } });
         } else {
-          healthDot.className = 'dot warn';
-          healthText.textContent = 'نقص في مفاتيح المحرك';
-        }
-      } catch (_) {
-        healthDot.className = 'dot warn';
-        healthText.textContent = 'تعذر الفحص';
-      }
-    }
-
-    async function loadPermissions() {
-      try {
-        const res = await fetch('/api/permissions');
-        permissionsSchema = await res.json();
-        renderPermissions();
-      } catch (_) {}
-    }
-
-    async function canDo(permission) {
-      if (!session) return false;
-      if (session.role === 'Owner') return true;
-      try {
-        const res = await fetch('/api/rbac/check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role: session.role, permission })
-        });
-        const data = await res.json();
-        return Boolean(data.allowed);
-      } catch (_) {
-        return false;
-      }
-    }
-
-    function renderPermissions() {
-      if (!permissionsSchema) return;
-      const total = permissionsSchema.meta?.totalPermissions ?? 72;
-      const roleDef = permissionsSchema.roles?.[session?.role] || {};
-      permissionsSummary.textContent = `الرتبة: ${roleDef.label || session?.role || 'Member'} | إجمالي الصلاحيات: ${total}`;
-
-      permissionsGrid.innerHTML = '';
-      for (const g of (permissionsSchema.groups || [])) {
-        for (const p of (g.permissions || [])) {
-          const allowed = Boolean(roleDef.grantAll || roleDef.permissions?.[p.key] || p.default?.[session?.role]);
-          const item = document.createElement('div');
-          item.className = 'perm-item';
-          item.innerHTML = `<span>${p.label || p.key}</span><strong>${allowed ? '✓' : '✕'}</strong>`;
-          permissionsGrid.appendChild(item);
-        }
-      }
-    }
-
-    async function loadLogsAndUsers(query = '') {
-      if (!session?.token || !['Owner', 'Admin'].includes(session.role)) return;
-      try {
-        const res = await fetch(`/api/admin/users?q=${encodeURIComponent(query)}`, {
-          headers: { Authorization: `Bearer ${session.token}` }
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-
-        usersList.innerHTML = '';
-        for (const u of (data.users || [])) {
-          const row = document.createElement('div');
-          row.className = 'perm-item';
-          const isOwner = u.role === 'Owner';
-          const statusClass = u.online ? 'in' : 'out';
-          const statusText = u.online ? 'مسجل دخول' : 'مسجل خروج';
-
-          const selectHtml = isOwner
-            ? '<strong>Owner</strong>'
-            : `<select data-uid="${escapeHtml(u.id)}" class="role-select" style="width:auto;padding:5px 8px;font-size:12px;">
-                <option value="Member" ${u.role === 'Member' ? 'selected' : ''}>Member</option>
-                <option value="Moderator" ${u.role === 'Moderator' ? 'selected' : ''}>Moderator</option>
-                <option value="Admin" ${u.role === 'Admin' ? 'selected' : ''}>Admin</option>
-              </select>`;
-
-          row.innerHTML = `
-            <div>
-              <div><strong>${escapeHtml(u.username)}</strong> <span class="status-dot ${statusClass}">${statusText}</span></div>
-              <div style="font-size:11px;color:var(--muted);">${escapeHtml(u.email || 'بدون بريد')}</div>
-            </div>
-            ${selectHtml}
-          `;
-          usersList.appendChild(row);
-        }
-
-        usersList.querySelectorAll('.role-select').forEach((sel) => {
-          sel.addEventListener('change', async () => {
-            await fetch('/api/admin/set-role', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
-              body: JSON.stringify({ userId: sel.dataset.uid, role: sel.value })
+          try {
+            const decodedText = Buffer.from(f.base64, 'base64').toString('utf-8');
+            userContent.push({
+              type: 'text',
+              text: `\n[محتوى الملف المرفق: ${f.name || 'file'}]\n${decodedText.slice(0, 15000)}\n`
             });
-            loadLogsAndUsers(userSearchInput.value.trim());
-          });
-        });
-
-        auditList.innerHTML = '';
-        for (const ev of (data.logs || []).slice(0, 25)) {
-          const item = document.createElement('div');
-          item.className = 'perm-item';
-          const isIn = ev.action === 'login' || ev.action === 'register';
-          const isOut = ev.action === 'logout';
-          const badge = isIn
-            ? '<span class="status-dot in">مسجل دخول</span>'
-            : isOut
-            ? '<span class="status-dot out">مسجل خروج</span>'
-            : '<span class="role-badge">تغيير رتبة</span>';
-          item.innerHTML = `
-            <div><strong>${escapeHtml(ev.username)}</strong> <span style="font-size:11px;color:var(--muted);">${escapeHtml(ev.email || '')}</span></div>
-            ${badge}
-          `;
-          auditList.appendChild(item);
+          } catch (_) {}
         }
-      } catch (_) {}
+      }
+    }
+  }
+
+  const messages = [
+    { role: 'system', content: `${systemPrompt || DEFAULT_SYSTEM_PROMPT}${memoryContext}` },
+    ...(Array.isArray(history) ? history.slice(-10) : []).map((m) => ({
+      role: m.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m.content || '')
+    })),
+    { role: 'user', content: files?.length > 0 ? userContent : String(message || '') }
+  ];
+
+  const start = Date.now();
+  const res = await fetchWithTimeout(
+    'https://openrouter.ai/api/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://indom-ai.vercel.app',
+        'X-Title': 'indom AI'
+      },
+      body: JSON.stringify({ model, messages, temperature: 0.5, max_tokens: 1500 })
+    },
+    20000
+  );
+
+  if (!res.ok) throw new Error(`OpenRouter Error ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  return {
+    reply: sanitizeReplyText(data.choices?.[0]?.message?.content || 'لم أتمكن من توليد رد.'),
+    engineUsed: 'indom',
+    usedMs: Date.now() - start
+  };
+}
+
+async function runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext }) {
+  const hasFiles = Array.isArray(files) && files.length > 0;
+  if (hasFiles) return callOpenRouter(message, systemPrompt, history, files, memoryContext);
+  try {
+    return await callGroq(message, systemPrompt, history, memoryContext);
+  } catch (_) {
+    return callOpenRouter(message, systemPrompt, history, files, memoryContext);
+  }
+}
+
+app.post('/api/auth/register', (req, res) => {
+  try {
+    const { username = '', email = '', password = '' } = req.body || {};
+    const cleanUser = String(username).trim();
+    const cleanEmail = String(email).trim().toLowerCase();
+    const pass = String(password || '');
+
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+    if (!cleanUser || !emailValid || pass.length < 6) {
+      return res.status(400).json({ error: 'أدخل اسم المستخدم، بريد إلكتروني صحيح، وكلمة مرور (6 أحرف فأكثر)' });
     }
 
-    async function enterApp() {
-      authScreen.classList.add('hidden');
-      appShell.classList.remove('hidden');
-      userBadge.textContent = `${session.username || session.name || 'مستخدم'} • ${session.role}`;
-      openLogsBtn.classList.toggle('hidden', !['Owner', 'Admin'].includes(session.role));
-      systemPromptInput.value = localStorage.getItem(PROMPT_KEY) || '';
-      updateLiveVoiceButton();
-      applyUserMode();
-
-      const canEditPrompt = await canDo('system.prompt.edit');
-      systemPromptInput.disabled = !canEditPrompt;
-      savePromptBtn.disabled = !canEditPrompt;
-
-      await Promise.all([checkHealth(), loadPermissions()]);
+    const owner = getOwnerAccount();
+    if (cleanUser.toLowerCase() === owner.username.toLowerCase() || (owner.email && cleanEmail === owner.email)) {
+      return res.status(409).json({ error: 'هذا الحساب محجوز للأونر' });
     }
 
-    loginForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      loginError.textContent = '';
-      loginBtn.disabled = true;
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            identifier: document.getElementById('identifierInput').value.trim(),
-            password: document.getElementById('passwordInput').value
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'بيانات الدخول غير صحيحة');
-        saveSession(data);
-        await enterApp();
-      } catch (err) {
-        loginError.textContent = err.message;
-      } finally {
-        loginBtn.disabled = false;
+    const users = loadUsersStore();
+    const exists = users.some(
+      (u) => String(u.username || '').toLowerCase() === cleanUser.toLowerCase() || String(u.email || '').toLowerCase() === cleanEmail
+    );
+    if (exists) return res.status(409).json({ error: 'اسم المستخدم أو البريد مستخدم مسبقاً' });
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const now = new Date().toISOString();
+    const newUser = {
+      id: `user-${crypto.randomBytes(4).toString('hex')}`,
+      username: cleanUser,
+      email: cleanEmail,
+      role: 'Member',
+      online: true,
+      salt,
+      passwordHash: hashPassword(pass, salt),
+      createdAt: now,
+      lastEventAt: now
+    };
+
+    users.push(newUser);
+    saveUsersStore(users);
+    recordAuditEvent({ userId: newUser.id, username: newUser.username, email: newUser.email, role: 'Member', action: 'register' });
+
+    const schema = loadPermissionsSchema();
+    const token = signToken({ sub: newUser.id, username: newUser.username, email: newUser.email, role: 'Member', exp: Date.now() + 2592000000 });
+
+    return res.status(201).json({
+      id: newUser.id,
+      name: newUser.username,
+      username: newUser.username,
+      email: newUser.email,
+      role: 'Member',
+      priority: schema.roles?.Member?.priority ?? 10,
+      lastLogin: now,
+      token
+    });
+  } catch (err) {
+    return res.status(500).json({ error: 'خطأ في إنشاء الحساب: ' + err.message });
+  }
+});
+
+app.post('/api/auth/login', (req, res) => {
+  try {
+    const { identifier = '', password = '', guest = false } = req.body || {};
+    const schema = loadPermissionsSchema();
+    const now = new Date().toISOString();
+
+    if (guest) {
+      const guestId = `guest-${crypto.randomBytes(4).toString('hex')}`;
+      recordAuditEvent({ userId: guestId, username: 'ضيف', email: '', role: 'Member', action: 'login' });
+      const token = signToken({ sub: guestId, username: 'ضيف', email: '', role: 'Member', exp: Date.now() + 2592000000 });
+      return res.json({
+        id: guestId,
+        name: 'ضيف',
+        username: 'ضيف',
+        email: '',
+        role: 'Member',
+        priority: schema.roles?.Member?.priority ?? 10,
+        lastLogin: now,
+        token
+      });
+    }
+
+    const id = String(identifier).trim().toLowerCase();
+    const pass = String(password || '');
+    const owner = getOwnerAccount();
+
+    const idMatchesOwner = id === owner.username.toLowerCase() || (owner.email && id === owner.email);
+    if (idMatchesOwner && safeEqual(pass, owner.password)) {
+      recordAuditEvent({ userId: owner.id, username: owner.username, email: owner.email, role: 'Owner', action: 'login' });
+      const token = signToken({ sub: owner.id, username: owner.username, email: owner.email, role: 'Owner', exp: Date.now() + 2592000000 });
+      return res.json({
+        id: owner.id,
+        name: owner.username,
+        username: owner.username,
+        email: owner.email,
+        role: 'Owner',
+        priority: 100,
+        lastLogin: now,
+        token
+      });
+    }
+
+    const users = loadUsersStore();
+    const matched = users.find((u) => {
+      const uName = String(u.username || '').trim().toLowerCase();
+      const uEmail = String(u.email || '').trim().toLowerCase();
+      return id === uName || (uEmail && id === uEmail);
+    });
+
+    if (matched && verifyPassword(pass, matched.salt, matched.passwordHash)) {
+      const role = schema.roles?.[matched.role] ? matched.role : 'Member';
+      matched.online = true;
+      matched.lastEventAt = now;
+      saveUsersStore(users);
+      recordAuditEvent({ userId: matched.id, username: matched.username, email: matched.email || '', role, action: 'login' });
+
+      const token = signToken({ sub: matched.id, username: matched.username, email: matched.email || '', role, exp: Date.now() + 2592000000 });
+      return res.json({
+        id: matched.id,
+        name: matched.username,
+        username: matched.username,
+        email: matched.email || '',
+        role,
+        priority: schema.roles?.[role]?.priority ?? 10,
+        lastLogin: now,
+        token
+      });
+    }
+
+    return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
+  } catch (err) {
+    return res.status(500).json({ error: 'خطأ في تسجيل الدخول: ' + err.message });
+  }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  try {
+    const verified = verifyToken(req.headers.authorization);
+    const body = req.body || {};
+    const userId = verified?.sub || body.id || 'unknown';
+    const username = verified?.username || body.username || 'مستخدم';
+    const email = verified?.email || body.email || '';
+    const role = verified?.role || body.role || 'Member';
+
+    if (userId !== 'owner-1') {
+      const users = loadUsersStore();
+      const idx = users.findIndex((u) => u.id === userId || String(u.username || '').toLowerCase() === String(username).toLowerCase());
+      if (idx !== -1) {
+        users[idx].online = false;
+        users[idx].lastEventAt = new Date().toISOString();
+        saveUsersStore(users);
       }
-    });
+    }
 
-    registerForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      registerError.textContent = '';
-      registerBtn.disabled = true;
-      try {
-        const res = await fetch('/api/auth/register', {
+    recordAuditEvent({ userId, username, email, role, action: 'logout' });
+    return res.json({ ok: true });
+  } catch (_) {
+    return res.json({ ok: true });
+  }
+});
+
+app.get('/api/admin/users', (req, res) => {
+  const verified = verifyToken(req.headers.authorization);
+  if (!verified || !['Owner', 'Admin'].includes(verified.role)) {
+    return res.status(403).json({ error: 'غير مصرح' });
+  }
+  const q = String(req.query.q || '').trim().toLowerCase();
+  let list = getUsersWithStatus();
+  if (q) {
+    list = list.filter(
+      (u) => String(u.username || '').toLowerCase().includes(q) || String(u.email || '').toLowerCase().includes(q)
+    );
+  }
+  return res.json({ users: list, logs: loadAuditLogs().slice(0, 80) });
+});
+
+app.post('/api/admin/set-role', (req, res) => {
+  const verified = verifyToken(req.headers.authorization);
+  if (!verified || verified.role !== 'Owner') {
+    return res.status(403).json({ error: 'فقط الأونر يمكنه تغيير الرتب' });
+  }
+  const { userId, role } = req.body || {};
+  if (!['Admin', 'Moderator', 'Member'].includes(role)) {
+    return res.status(400).json({ error: 'رتبة غير صالحة' });
+  }
+  if (userId === 'owner-1') return res.status(400).json({ error: 'لا يمكن تغيير رتبة الأونر' });
+
+  const users = loadUsersStore();
+  const target = users.find((u) => u.id === userId);
+  if (!target) return res.status(404).json({ error: 'المستخدم غير موجود' });
+
+  target.role = role;
+  saveUsersStore(users);
+  recordAuditEvent({ userId: target.id, username: target.username, email: target.email, role, action: 'role_change' });
+  return res.json({ ok: true, user: { id: target.id, username: target.username, email: target.email, role: target.role } });
+});
+
+app.post('/api/tts', async (req, res) => {
+  try {
+    const { text = '', gender = 'female' } = req.body || {};
+    const cleanText = String(text || '')
+      .replace(/[*#_`~]/g, '')
+      .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+      .trim()
+      .slice(0, 500);
+
+    if (!cleanText) return res.status(400).json({ error: 'النص فارغ' });
+
+    if (process.env.OPENAI_API_KEY) {
+      const voice = gender === 'male' ? 'onyx' : 'nova';
+      const openaiRes = await fetchWithTimeout(
+        'https://api.openai.com/v1/audio/speech',
+        {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: document.getElementById('regUsername').value.trim(),
-            email: document.getElementById('regEmail').value.trim(),
-            password: document.getElementById('regPassword').value
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'تعذر إنشاء الحساب');
-        saveSession(data);
-        await enterApp();
-      } catch (err) {
-        registerError.textContent = err.message;
-      } finally {
-        registerBtn.disabled = false;
+          headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice, input: cleanText })
+        },
+        15000
+      );
+      if (openaiRes.ok) {
+        const buf = Buffer.from(await openaiRes.arrayBuffer());
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.send(buf);
       }
-    });
+    }
 
-    guestBtn.addEventListener('click', async () => {
-      guestBtn.disabled = true;
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ guest: true })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'تعذر دخول الضيف');
-        saveSession(data);
-        await enterApp();
-      } catch (err) {
-        loginError.textContent = err.message;
-      } finally {
-        guestBtn.disabled = false;
+    const chunks = cleanText.match(/.{1,180}(?:\s|$)/g) || [cleanText];
+    const buffers = [];
+    for (const chunk of chunks.slice(0, 3)) {
+      const q = encodeURIComponent(chunk.trim());
+      if (!q) continue;
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=${q}`;
+      const ttsRes = await fetchWithTimeout(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 10000);
+      if (!ttsRes.ok) continue;
+      buffers.push(Buffer.from(await ttsRes.arrayBuffer()));
+    }
+    if (!buffers.length) return res.status(502).json({ error: 'تعذر توليد الصوت' });
+
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(Buffer.concat(buffers));
+  } catch (_) {
+    return res.status(502).json({ error: 'تعذر تشغيل بديل الصوت' });
+  }
+});
+
+app.get('/api/permissions', (req, res) => res.json(loadPermissionsSchema()));
+
+app.post('/api/rbac/check', (req, res) => {
+  const { role = 'Member', permission = '', customRoles = {} } = req.body || {};
+  const schema = loadPermissionsSchema();
+  const mergedRoles = { ...schema.roles, ...customRoles };
+  const roleDef = mergedRoles[role];
+
+  if (!roleDef) return res.json({ allowed: false, reason: 'ROLE_NOT_FOUND' });
+  if (roleDef.grantAll) return res.json({ allowed: true, priority: roleDef.priority || 100 });
+
+  const perms = roleDef.permissions || {};
+  let allowed = Boolean(perms[permission]);
+  if (!(permission in perms) && Array.isArray(schema.groups)) {
+    for (const g of schema.groups) {
+      const found = (g.permissions || []).find((p) => p.key === permission);
+      if (found) {
+        allowed = Boolean(found.default?.[role]);
+        break;
       }
-    });
+    }
+  }
+  return res.json({ allowed, priority: roleDef.priority || 10 });
+});
 
-    logoutBtn.addEventListener('click', async () => {
-      try {
-        const headers = { 'Content-Type': 'application/json' };
-        if (session?.token) headers.Authorization = `Bearer ${session.token}`;
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ id: session?.id, username: session?.username, email: session?.email, role: session?.role })
-        });
-      } catch (_) {}
+app.post('/api/chat', async (req, res) => {
+  try {
+    const { message = '', systemPrompt = '', history = [], files = [] } = req.body || {};
+    const hasFiles = Array.isArray(files) && files.length > 0;
+    if (!message && !hasFiles) return res.status(400).json({ error: 'الرسالة فارغة' });
 
-      liveCallActive = false;
-      updateLiveVoiceButton();
-      stopSpeechRecognition();
-      stopAllAudio();
-      saveSession(null);
-      history = [];
-      attachedFiles = [];
-      filesPreview.innerHTML = '';
-      appShell.classList.add('hidden');
-      authScreen.classList.remove('hidden');
-      setAuthTab('login');
-    });
+    const verified = verifyToken(req.headers.authorization);
+    const memoryKey = verified?.sub || 'anonymous';
+    const memoryContext = buildMemoryContext(memoryKey);
 
-    openLogsBtn.addEventListener('click', () => {
-      logsDrawer.classList.remove('hidden');
-      loadLogsAndUsers(userSearchInput.value.trim());
-    });
-    closeLogsBtn.addEventListener('click', () => logsDrawer.classList.add('hidden'));
-    userSearchInput.addEventListener('input', () => loadLogsAndUsers(userSearchInput.value.trim()));
+    const result = await runIndomCoreEngine({ message, systemPrompt, history, files, memoryContext });
+    updateUserMemory(memoryKey, message || 'مرفق', result.reply);
+    return res.json({ ...result, engineUsed: 'indom' });
+  } catch (err) {
+    return res.status(500).json({ error: 'تعذر إتمام الطلب عبر محرك indom: ' + err.message });
+  }
+});
 
-    micBtn.addEventListener('click', () => startSpeechRecognition(true));
+app.get('/api/health', (req, res) => {
+  const schema = loadPermissionsSchema();
+  res.json({
+    ok: true,
+    engine: 'indom Core Engine',
+    hasGroq: Boolean(process.env.GROQ_API_KEY),
+    hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
+    hasTtsFallback: true,
+    hasAuthConfig: true,
+    permissionsCount: schema.meta?.totalPermissions || 0
+  });
+});
 
-    fileInput.addEventListener('change', async () => {
-      attachedFiles = [];
-      filesPreview.innerHTML = '';
-      for (const file of Array.from(fileInput.files || []).slice(0, 5)) {
-        const base64 = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        attachedFiles.push({ name: file.name, type: file.type, base64 });
-        const chip = document.createElement('span');
-        chip.className = 'file-chip';
-        chip.textContent = file.name;
-        filesPreview.appendChild(chip);
-      }
-    });
+app.get('*', (req, res) => {
+  const htmlPath = path.join(__dirname, 'index.html');
+  if (fs.existsSync(htmlPath)) return res.sendFile(htmlPath);
+  return res.status(404).send('index.html not found');
+});
 
-    clearChatBtn.addEventListener('click', () => {
-      history = [];
-      chatArea.innerHTML = '<div class="msg assistant">تم مسح المحادثة.</div>';
-    });
+const PORT = process.env.PORT || 3000;
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`indom server running on port ${PORT}`));
+}
 
-    openSettingsBtn.addEventListener('click', () => {
-      applyUserMode();
-      renderPermissions();
-      settingsDrawer.classList.remove('hidden');
-    });
-    closeSettingsBtn.addEventListener('click', () => settingsDrawer.classList.add('hidden'));
-
-    savePromptBtn.addEventListener('click', async () => {
-      if (!(await canDo('system.prompt.edit'))) return;
-      localStorage.setItem(PROMPT_KEY, systemPromptInput.value.trim());
-      settingsDrawer.classList.add('hidden');
-    });
-
-    chatForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (isGenerating) return;
-
-      const message = messageInput.value.trim();
-      if (!message && attachedFiles.length === 0) return;
-
-      appendUserMessage(message || 'مرفق للتحليل');
-      messageInput.value = '';
-
-      const payload = {
-        message,
-        systemPrompt: localStorage.getItem(PROMPT_KEY) || '',
-        history,
-        files: attachedFiles
-      };
-
-      attachedFiles = [];
-      fileInput.value = '';
-      filesPreview.innerHTML = '';
-
-      activeAbortController = new AbortController();
-      setSendButtonMode(true);
-
-      try {
-        const headers = { 'Content-Type': 'application/json' };
-        if (session?.token) headers.Authorization = `Bearer ${session.token}`;
-
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-          signal: activeAbortController.signal
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'تعذر إتمام الطلب');
-
-        history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
-        await appendAssistantTyped(data.reply, true);
-
-        speakText(data.reply, () => {
-          if (liveCallActive && !isGenerating) startSpeechRecognition(true);
-        });
-      } catch (err) {
-        if (err.name === 'AbortError') await appendAssistantTyped('تم إيقاف الرد.', false);
-        else await appendAssistantTyped(`تعذر إتمام الطلب: ${err.message}`, false);
-      } finally {
-        activeAbortController = null;
-        setSendButtonMode(false);
-      }
-    });
-
-    session = loadSession();
-    if (session?.token) enterApp();
-  </script>
-</body>
-</html>
+module.exports = app;
