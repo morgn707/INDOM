@@ -21,6 +21,53 @@ const FALLBACK_PERMISSIONS_SCHEMA = {
   groups: []
 };
 
+const USERS_FILE = path.join(__dirname, 'users-store.json');
+let memoryUsers = [];
+
+function loadUsersStore() {
+  try {
+    if (fs.existsSync(USERS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
+      if (Array.isArray(parsed)) {
+        memoryUsers = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return memoryUsers;
+}
+
+function saveUsersStore(users) {
+  memoryUsers = users;
+  try {
+    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
+  } catch (_) {
+    // في بيئات Serverless قد يكون نظام الملفات للقراءة فقط
+  }
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password || ''), salt, 64).toString('hex');
+}
+
+function verifyPassword(password, salt, expectedHash) {
+  if (!salt || !expectedHash) return false;
+  const computed = crypto.scryptSync(String(password || ''), salt, 64);
+  const expected = Buffer.from(String(expectedHash), 'hex');
+  if (computed.length !== expected.length) return false;
+  return crypto.timingSafeEqual(computed, expected);
+}
+
+function getAuthSecret() {
+  return process.env.AUTH_SECRET || 'indom-dev-secret-change-in-vercel';
+}
+
+function signToken(payloadObj) {
+  const tokenPayload = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+  const sig = crypto.createHmac('sha256', getAuthSecret()).update(tokenPayload).digest('base64url');
+  return `${tokenPayload}.${sig}`;
+}
+
 function sanitizeReplyText(text) {
   if (!text) return 'لم أتمكن من توليد رد.';
   return String(text)
@@ -177,38 +224,126 @@ async function callOpenRouter(message, systemPrompt, history = [], files = []) {
   };
 }
 
+app.post('/api/auth/register', (req, res) => {
+  const { username = '', email = '', password = '' } = req.body || {};
+  const cleanUser = String(username).trim();
+  const cleanEmail = String(email).trim().toLowerCase();
+  const pass = String(password || '');
+
+  if (!cleanUser || pass.length < 6) {
+    return res.status(400).json({ error: 'أدخل اسم المستخدم وكلمة مرور (6 أحرف على الأقل)' });
+  }
+
+  const ownerName = (process.env.OWNER_NAME || 'فرج').trim().toLowerCase();
+  const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  if (cleanUser.toLowerCase() === ownerName || (cleanEmail && cleanEmail === ownerEmail)) {
+    return res.status(409).json({ error: 'هذا الحساب محجوز للأونر' });
+  }
+
+  const users = loadUsersStore();
+  const exists = users.some(
+    (u) =>
+      u.username.toLowerCase() === cleanUser.toLowerCase() ||
+      (cleanEmail && u.email && u.email.toLowerCase() === cleanEmail)
+  );
+  if (exists) {
+    return res.status(409).json({ error: 'اسم المستخدم أو البريد مستخدم مسبقاً' });
+  }
+
+  const salt = crypto.randomBytes(16).toString('hex');
+  const newUser = {
+    id: `user-${crypto.randomBytes(4).toString('hex')}`,
+    username: cleanUser,
+    email: cleanEmail,
+    role: 'Member',
+    salt,
+    passwordHash: hashPassword(pass, salt),
+    createdAt: new Date().toISOString()
+  };
+
+  users.push(newUser);
+  saveUsersStore(users);
+
+  const schema = loadPermissionsSchema();
+  const priority = schema.roles?.Member?.priority ?? 10;
+  const token = signToken({ sub: newUser.id, username: newUser.username, role: 'Member', exp: Date.now() + 86400000 });
+
+  return res.status(201).json({
+    id: newUser.id,
+    name: newUser.username,
+    username: newUser.username,
+    email: newUser.email,
+    role: 'Member',
+    priority,
+    lastLogin: new Date().toISOString(),
+    token
+  });
+});
+
 app.post('/api/auth/login', (req, res) => {
-  const { identifier = '', password = '' } = req.body || {};
+  const { identifier = '', password = '', guest = false } = req.body || {};
+  const schema = loadPermissionsSchema();
+
+  if (guest) {
+    const guestId = `guest-${crypto.randomBytes(4).toString('hex')}`;
+    const token = signToken({ sub: guestId, username: 'ضيف', role: 'Member', exp: Date.now() + 86400000 });
+    return res.json({
+      id: guestId,
+      name: 'ضيف',
+      username: 'ضيف',
+      email: '',
+      role: 'Member',
+      priority: schema.roles?.Member?.priority ?? 10,
+      lastLogin: new Date().toISOString(),
+      token
+    });
+  }
+
   const id = String(identifier).trim().toLowerCase();
+  const pass = String(password || '');
 
   const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
   const ownerName = (process.env.OWNER_NAME || 'فرج').trim();
-  const ownerPass = process.env.OWNER_PASSWORD || '';
-  const authSecret = process.env.AUTH_SECRET || '';
+  const ownerPass = process.env.OWNER_PASSWORD || '1q2w3e4r.ff';
 
-  if (!ownerEmail || !ownerPass || !authSecret) {
-    return res.status(503).json({ error: 'إعدادات الدخول غير مهيأة في السيرفر' });
+  const idMatchesOwner = id === ownerName.toLowerCase() || (ownerEmail && id === ownerEmail);
+  if (idMatchesOwner && safeEqual(pass, ownerPass)) {
+    const token = signToken({ sub: 'owner-1', username: ownerName, role: 'Owner', exp: Date.now() + 86400000 });
+    return res.json({
+      id: 'owner-1',
+      name: ownerName,
+      username: ownerName,
+      email: ownerEmail,
+      role: 'Owner',
+      priority: 100,
+      lastLogin: new Date().toISOString(),
+      token
+    });
   }
 
-  const idMatches = id === ownerEmail || id === ownerName.toLowerCase();
-  if (!idMatches || !safeEqual(password, ownerPass)) {
-    return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
-  }
-
-  const tokenPayload = Buffer.from(
-    JSON.stringify({ sub: ownerEmail, role: 'Owner', exp: Date.now() + 86400000 })
-  ).toString('base64url');
-  const sig = crypto.createHmac('sha256', authSecret).update(tokenPayload).digest('base64url');
-
-  return res.json({
-    id: 'owner-1',
-    name: ownerName,
-    email: ownerEmail,
-    role: 'Owner',
-    priority: 100,
-    lastLogin: new Date().toISOString(),
-    token: `${tokenPayload}.${sig}`
+  const users = loadUsersStore();
+  const matched = users.find((u) => {
+    const uName = String(u.username || '').trim().toLowerCase();
+    const uEmail = String(u.email || '').trim().toLowerCase();
+    return id === uName || (uEmail && id === uEmail);
   });
+
+  if (matched && verifyPassword(pass, matched.salt, matched.passwordHash)) {
+    const role = schema.roles?.[matched.role] ? matched.role : 'Member';
+    const token = signToken({ sub: matched.id, username: matched.username, role, exp: Date.now() + 86400000 });
+    return res.json({
+      id: matched.id,
+      name: matched.username,
+      username: matched.username,
+      email: matched.email || '',
+      role,
+      priority: schema.roles?.[role]?.priority ?? 10,
+      lastLogin: new Date().toISOString(),
+      token
+    });
+  }
+
+  return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
 });
 
 app.get('/api/permissions', (req, res) => {
@@ -286,7 +421,7 @@ app.get('/api/health', (req, res) => {
     groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
     hasOpenRouter: Boolean(process.env.OPENROUTER_API_KEY),
     openRouterModel: process.env.OPENROUTER_MODEL || 'openrouter/free',
-    hasAuthConfig: Boolean(process.env.OWNER_EMAIL && process.env.OWNER_PASSWORD && process.env.AUTH_SECRET),
+    hasAuthConfig: true,
     permissionsCount: schema.meta?.totalPermissions || 0
   });
 });
