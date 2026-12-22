@@ -127,13 +127,14 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
     }
 
-    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .role-badge {
       font-size: 12px;
       padding: 4px 10px;
@@ -143,7 +144,7 @@
       white-space: nowrap;
     }
 
-    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+    .topbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
     .toolbar {
       display: flex;
@@ -235,10 +236,8 @@
     }
 
     .composer-row { display: flex; gap: 8px; align-items: flex-end; }
-
     .icon-btn { width: 46px; height: 46px; padding: 0; border-radius: 13px; flex-shrink: 0; }
     .icon-btn.recording { border-color: var(--danger); color: #fca5a5; background: rgba(239, 68, 68, 0.2); }
-
     .composer textarea { flex: 1; min-height: 46px; max-height: 140px; resize: none; }
 
     .files-preview { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
@@ -256,8 +255,8 @@
 
     .drawer-card {
       width: 100%;
-      max-width: 540px;
-      max-height: 86dvh;
+      max-width: 600px;
+      max-height: 88dvh;
       overflow-y: auto;
       background: var(--panel);
       border: 1px solid var(--border);
@@ -266,16 +265,34 @@
     }
 
     .perm-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; font-size: 13px; }
-
     .perm-item {
       padding: 12px 14px;
       border-radius: 12px;
       background: var(--panel-2);
       border: 1px solid var(--border);
-      color: var(--text);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
+    }
+
+    .status-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+    .status-dot.in { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .status-dot.out { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .status-dot::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
     }
 
     .svg-ico { width: 18px; height: 18px; display: block; }
@@ -335,8 +352,9 @@
         <span id="userBadge" class="role-badge">Owner</span>
       </div>
       <div class="topbar-actions">
-        <button id="openSettingsBtn" class="btn btn-ghost" type="button" style="padding: 8px 12px; font-size: 13px;">الصلاحيات</button>
-        <button id="logoutBtn" class="btn btn-danger" type="button" style="padding: 8px 12px; font-size: 13px;">خروج</button>
+        <button id="openLogsBtn" class="btn btn-ghost hidden" type="button" style="padding: 8px 10px; font-size: 12px;">اللوق</button>
+        <button id="openSettingsBtn" class="btn btn-ghost" type="button" style="padding: 8px 10px; font-size: 12px;">الصلاحيات</button>
+        <button id="logoutBtn" class="btn btn-danger" type="button" style="padding: 8px 10px; font-size: 12px;">خروج</button>
       </div>
     </header>
 
@@ -361,7 +379,7 @@
 
     <main id="chatArea" class="chat-area">
       <div class="msg assistant">
-        أهلاً بك في <strong>indom</strong>. ابدأ محادثتك أو فعّل <strong>مكالمة صوتية</strong> للتحدث والرد مباشرة.
+        أهلاً بك في <strong>indom</strong>. جلستك محفوظة حتى تضغط <strong>خروج</strong>.
       </div>
     </main>
 
@@ -393,14 +411,31 @@
     </form>
   </section>
 
+  <!-- درج الصلاحيات وإعدادات المطور -->
   <div id="settingsDrawer" class="drawer hidden">
     <div class="drawer-card">
       <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h3 style="margin: 0;">الصلاحيات وتعليمات النظام</h3>
+        <h3 style="margin: 0;">الصلاحيات وإعدادات المطور</h3>
         <button id="closeSettingsBtn" class="btn btn-ghost" type="button" style="padding: 6px 12px;">إغلاق</button>
       </div>
 
       <div class="field" style="margin-top: 14px;">
+        <label for="modeSelect">الوضع</label>
+        <select id="modeSelect">
+          <option value="normal">شخص عادي (يمكنه الخروج في أي وقت)</option>
+          <option value="developer">وضع المطور (أدوات وتشخيص متقدم)</option>
+        </select>
+        <small style="color: var(--muted); display: block; margin-top: 6px;">
+          ملاحظة: زر «خروج» متاح دائماً في الأعلى ولا يتم حجبه.
+        </small>
+      </div>
+
+      <div id="devPanel" class="hidden" style="margin-bottom: 14px; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); font-size: 13px;">
+        <strong>تشخيص المطور:</strong>
+        <div id="devStats" style="color: var(--muted); margin-top: 6px;"></div>
+      </div>
+
+      <div class="field">
         <label for="systemPromptInput">تعليمات النظام (System Prompt)</label>
         <textarea id="systemPromptInput" rows="4" placeholder="أنت indom مساعد ذكاء اصطناعي احترافي باللغة العربية..."></textarea>
       </div>
@@ -412,10 +447,30 @@
     </div>
   </div>
 
+  <!-- درج اللوق وإدارة الرتب -->
+  <div id="logsDrawer" class="drawer hidden">
+    <div class="drawer-card">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h3 style="margin: 0;">سجل الدخول والرتب (اللوق)</h3>
+        <button id="closeLogsBtn" class="btn btn-ghost" type="button" style="padding: 6px 12px;">إغلاق</button>
+      </div>
+
+      <div class="field" style="margin-top: 14px;">
+        <input id="userSearchInput" type="search" placeholder="ابحث بالاسم أو البريد الإلكتروني..." />
+      </div>
+
+      <div id="usersList" class="perm-list"></div>
+
+      <h4 style="margin: 18px 0 6px;">آخر الأحداث</h4>
+      <div id="auditList" class="perm-list"></div>
+    </div>
+  </div>
+
   <script>
     const SESSION_KEY = 'indom_session_v1';
     const PROMPT_KEY = 'indom_system_prompt_v1';
     const VOICE_KEY = 'indom_voice_gender_v1';
+    const MODE_KEY = 'indom_user_mode_v1';
 
     const STOP_SVG = '<svg class="svg-ico" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
     const SEND_SVG = '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
@@ -447,6 +502,7 @@
     const authScreen = document.getElementById('authScreen');
     const appShell = document.getElementById('appShell');
     const userBadge = document.getElementById('userBadge');
+    const openLogsBtn = document.getElementById('openLogsBtn');
     const logoutBtn = document.getElementById('logoutBtn');
     const liveVoiceBtn = document.getElementById('liveVoiceBtn');
     const voiceGenderSelect = document.getElementById('voiceGenderSelect');
@@ -464,10 +520,19 @@
     const settingsDrawer = document.getElementById('settingsDrawer');
     const openSettingsBtn = document.getElementById('openSettingsBtn');
     const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const modeSelect = document.getElementById('modeSelect');
+    const devPanel = document.getElementById('devPanel');
+    const devStats = document.getElementById('devStats');
     const systemPromptInput = document.getElementById('systemPromptInput');
     const savePromptBtn = document.getElementById('savePromptBtn');
     const permissionsSummary = document.getElementById('permissionsSummary');
     const permissionsGrid = document.getElementById('permissionsGrid');
+
+    const logsDrawer = document.getElementById('logsDrawer');
+    const closeLogsBtn = document.getElementById('closeLogsBtn');
+    const userSearchInput = document.getElementById('userSearchInput');
+    const usersList = document.getElementById('usersList');
+    const auditList = document.getElementById('auditList');
 
     function refreshVoices() {
       if (!('speechSynthesis' in window)) return [];
@@ -485,11 +550,21 @@
       stopAllAudio();
     });
 
-    function stopAllAudio() {
-      if (currentAudioEl) {
-        currentAudioEl.pause();
-        currentAudioEl = null;
+    modeSelect.value = localStorage.getItem(MODE_KEY) || 'normal';
+    function applyUserMode() {
+      const isDev = modeSelect.value === 'developer';
+      devPanel.classList.toggle('hidden', !isDev);
+      if (isDev) {
+        devStats.textContent = `المستخدم: ${session?.username || '-'} | الرتبة: ${session?.role || '-'} | الرسائل بالجلسة: ${history.length}`;
       }
+    }
+    modeSelect.addEventListener('change', () => {
+      localStorage.setItem(MODE_KEY, modeSelect.value);
+      applyUserMode();
+    });
+
+    function stopAllAudio() {
+      if (currentAudioEl) { currentAudioEl.pause(); currentAudioEl = null; }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     }
 
@@ -547,13 +622,9 @@
     }
 
     function splitForSpeech(text) {
-      const clean = String(text || '')
-        .replace(/[*#_`~]/g, '')
-        .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
-        .trim();
+      const clean = String(text || '').replace(/[*#_`~]/g, '').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
       if (!clean) return [];
-      const parts = clean.match(/[^.!?؟\n]+[.!?؟\n]?/g) || [clean];
-      return parts.map((p) => p.trim()).filter(Boolean).slice(0, 12);
+      return (clean.match(/[^.!?؟\n]+[.!?؟\n]?/g) || [clean]).map((p) => p.trim()).filter(Boolean).slice(0, 12);
     }
 
     async function speakWithServerFallback(text, gender) {
@@ -563,9 +634,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text, gender })
         });
-        if (!res.ok) return false;
-        const ct = res.headers.get('content-type') || '';
-        if (!ct.includes('audio')) return false;
+        if (!res.ok || !(res.headers.get('content-type') || '').includes('audio')) return false;
         const blob = await res.blob();
         if (!blob.size) return false;
         stopAllAudio();
@@ -583,16 +652,10 @@
     }
 
     function runBrowserSpeech(chunks, mode, voice, onDone) {
-      if (!('speechSynthesis' in window)) {
-        if (onDone) onDone();
-        return;
-      }
+      if (!('speechSynthesis' in window)) { if (onDone) onDone(); return; }
       let idx = 0;
       const speakNext = () => {
-        if (idx >= chunks.length) {
-          if (onDone) onDone();
-          return;
-        }
+        if (idx >= chunks.length) { if (onDone) onDone(); return; }
         const utter = new SpeechSynthesisUtterance(chunks[idx++]);
         utter.lang = voice?.lang || 'ar-SA';
         utter.pitch = mode === 'male' ? 0.78 : 1.22;
@@ -607,35 +670,19 @@
 
     function speakText(text, onDone) {
       const mode = voiceGenderSelect.value;
-      if (mode === 'off') {
-        if (onDone) onDone();
-        return;
-      }
+      if (mode === 'off') { if (onDone) onDone(); return; }
       const chunks = splitForSpeech(text);
-      if (!chunks.length) {
-        if (onDone) onDone();
-        return;
-      }
+      if (!chunks.length) { if (onDone) onDone(); return; }
       stopAllAudio();
-      const voice = pickVoice(mode);
-      const hasArabicVoice = Boolean(voice && (voice.lang || '').toLowerCase().startsWith('ar'));
-      if (!hasArabicVoice) {
-        speakWithServerFallback(chunks.join(' '), mode).then((played) => {
-          if (played) {
-            if (onDone) onDone();
-            return;
-          }
-          runBrowserSpeech(chunks, mode, voice, onDone);
-        });
-        return;
-      }
-      runBrowserSpeech(chunks, mode, voice, onDone);
+
+      speakWithServerFallback(chunks.join(' '), mode).then((played) => {
+        if (played) { if (onDone) onDone(); return; }
+        runBrowserSpeech(chunks, mode, pickVoice(mode), onDone);
+      });
     }
 
     function stopSpeechRecognition() {
-      if (recognition) {
-        try { recognition.stop(); } catch (_) {}
-      }
+      if (recognition) { try { recognition.stop(); } catch (_) {} }
       isListening = false;
       micBtn.classList.remove('recording');
     }
@@ -648,17 +695,13 @@
         updateLiveVoiceButton();
         return;
       }
-      if (isListening) {
-        stopSpeechRecognition();
-        return;
-      }
+      if (isListening) { stopSpeechRecognition(); return; }
       stopAllAudio();
 
       recognition = new SpeechRec();
       recognition.lang = 'ar-SA';
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
-
       recognition.onstart = () => { isListening = true; micBtn.classList.add('recording'); };
       recognition.onresult = (event) => {
         const transcript = (event.results?.[0]?.[0]?.transcript || '').trim();
@@ -668,7 +711,6 @@
       };
       recognition.onend = () => { isListening = false; micBtn.classList.remove('recording'); };
       recognition.onerror = () => { isListening = false; micBtn.classList.remove('recording'); };
-
       try { recognition.start(); } catch (_) {}
     }
 
@@ -693,15 +735,16 @@
       return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
     }
 
+    // حفظ الجلسة في localStorage حتى يضغط المستخدم خروج صراحة
     function saveSession(data) {
       session = data;
-      if (data) sessionStorage.setItem(SESSION_KEY, JSON.stringify(data));
-      else sessionStorage.removeItem(SESSION_KEY);
+      if (data) localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+      else localStorage.removeItem(SESSION_KEY);
     }
 
     function loadSession() {
       try {
-        const raw = sessionStorage.getItem(SESSION_KEY);
+        const raw = localStorage.getItem(SESSION_KEY);
         return raw ? JSON.parse(raw) : null;
       } catch (_) {
         return null;
@@ -814,12 +857,80 @@
       }
     }
 
+    async function loadLogsAndUsers(query = '') {
+      if (!session?.token || !['Owner', 'Admin'].includes(session.role)) return;
+      try {
+        const res = await fetch(`/api/admin/users?q=${encodeURIComponent(query)}`, {
+          headers: { Authorization: `Bearer ${session.token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+
+        usersList.innerHTML = '';
+        for (const u of (data.users || [])) {
+          const row = document.createElement('div');
+          row.className = 'perm-item';
+          const isOwner = u.role === 'Owner';
+          const statusClass = u.online ? 'in' : 'out';
+          const statusText = u.online ? 'مسجل دخول' : 'مسجل خروج';
+
+          const selectHtml = isOwner
+            ? '<strong>Owner</strong>'
+            : `<select data-uid="${escapeHtml(u.id)}" class="role-select" style="width:auto;padding:5px 8px;font-size:12px;">
+                <option value="Member" ${u.role === 'Member' ? 'selected' : ''}>Member</option>
+                <option value="Moderator" ${u.role === 'Moderator' ? 'selected' : ''}>Moderator</option>
+                <option value="Admin" ${u.role === 'Admin' ? 'selected' : ''}>Admin</option>
+              </select>`;
+
+          row.innerHTML = `
+            <div>
+              <div><strong>${escapeHtml(u.username)}</strong> <span class="status-dot ${statusClass}">${statusText}</span></div>
+              <div style="font-size:11px;color:var(--muted);">${escapeHtml(u.email || 'بدون بريد')}</div>
+            </div>
+            ${selectHtml}
+          `;
+          usersList.appendChild(row);
+        }
+
+        usersList.querySelectorAll('.role-select').forEach((sel) => {
+          sel.addEventListener('change', async () => {
+            await fetch('/api/admin/set-role', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
+              body: JSON.stringify({ userId: sel.dataset.uid, role: sel.value })
+            });
+            loadLogsAndUsers(userSearchInput.value.trim());
+          });
+        });
+
+        auditList.innerHTML = '';
+        for (const ev of (data.logs || []).slice(0, 25)) {
+          const item = document.createElement('div');
+          item.className = 'perm-item';
+          const isIn = ev.action === 'login' || ev.action === 'register';
+          const isOut = ev.action === 'logout';
+          const badge = isIn
+            ? '<span class="status-dot in">مسجل دخول</span>'
+            : isOut
+            ? '<span class="status-dot out">مسجل خروج</span>'
+            : '<span class="role-badge">تغيير رتبة</span>';
+          item.innerHTML = `
+            <div><strong>${escapeHtml(ev.username)}</strong> <span style="font-size:11px;color:var(--muted);">${escapeHtml(ev.email || '')}</span></div>
+            ${badge}
+          `;
+          auditList.appendChild(item);
+        }
+      } catch (_) {}
+    }
+
     async function enterApp() {
       authScreen.classList.add('hidden');
       appShell.classList.remove('hidden');
       userBadge.textContent = `${session.username || session.name || 'مستخدم'} • ${session.role}`;
+      openLogsBtn.classList.toggle('hidden', !['Owner', 'Admin'].includes(session.role));
       systemPromptInput.value = localStorage.getItem(PROMPT_KEY) || '';
       updateLiveVoiceButton();
+      applyUserMode();
 
       const canEditPrompt = await canDo('system.prompt.edit');
       systemPromptInput.disabled = !canEditPrompt;
@@ -896,7 +1007,17 @@
       }
     });
 
-    logoutBtn.addEventListener('click', () => {
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (session?.token) headers.Authorization = `Bearer ${session.token}`;
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ id: session?.id, username: session?.username, email: session?.email, role: session?.role })
+        });
+      } catch (_) {}
+
       liveCallActive = false;
       updateLiveVoiceButton();
       stopSpeechRecognition();
@@ -909,6 +1030,13 @@
       authScreen.classList.remove('hidden');
       setAuthTab('login');
     });
+
+    openLogsBtn.addEventListener('click', () => {
+      logsDrawer.classList.remove('hidden');
+      loadLogsAndUsers(userSearchInput.value.trim());
+    });
+    closeLogsBtn.addEventListener('click', () => logsDrawer.classList.add('hidden'));
+    userSearchInput.addEventListener('input', () => loadLogsAndUsers(userSearchInput.value.trim()));
 
     micBtn.addEventListener('click', () => startSpeechRecognition(true));
 
@@ -936,10 +1064,10 @@
     });
 
     openSettingsBtn.addEventListener('click', () => {
+      applyUserMode();
       renderPermissions();
       settingsDrawer.classList.remove('hidden');
     });
-
     closeSettingsBtn.addEventListener('click', () => settingsDrawer.classList.add('hidden'));
 
     savePromptBtn.addEventListener('click', async () => {
@@ -992,11 +1120,8 @@
           if (liveCallActive && !isGenerating) startSpeechRecognition(true);
         });
       } catch (err) {
-        if (err.name === 'AbortError') {
-          await appendAssistantTyped('تم إيقاف الرد.', false);
-        } else {
-          await appendAssistantTyped(`تعذر إتمام الطلب: ${err.message}`, false);
-        }
+        if (err.name === 'AbortError') await appendAssistantTyped('تم إيقاف الرد.', false);
+        else await appendAssistantTyped(`تعذر إتمام الطلب: ${err.message}`, false);
       } finally {
         activeAbortController = null;
         setSendButtonMode(false);
