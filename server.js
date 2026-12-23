@@ -149,7 +149,7 @@ function verifyPassword(password, salt, expectedHash) {
 }
 
 function getAuthSecret() {
-  return process.env.AUTH_SECRET || 'indom-dev-secret-change-in-vercel';
+  return (process.env.AUTH_SECRET || 'indom-dev-secret-change-in-vercel').trim();
 }
 
 function signToken(payloadObj) {
