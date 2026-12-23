@@ -603,6 +603,30 @@
       });
     }
 
+    async function safeFetchJson(url, options = {}) {
+      const res = await fetch(url, options);
+      const raw = await res.text();
+      let data = {};
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch (_) {
+        throw new Error(res.ok ? 'استجابة غير صالحة من الخادم' : `خطأ HTTP ${res.status}`);
+      }
+      if (!res.ok) {
+        throw new Error(data.error || `خطأ HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function buildAuthHeaders() {
+      const headers = { 'Content-Type': 'application/json' };
+      const tok = typeof session?.token === 'string' ? session.token.trim() : '';
+      if (tok && /^[A-Za-z0-9._-]+$/.test(tok)) {
+        headers.Authorization = `Bearer ${tok}`;
+      }
+      return headers;
+    }
+
     function refreshVoices() {
       if (!('speechSynthesis' in window)) return [];
       voicesCache = window.speechSynthesis.getVoices() || [];
@@ -973,8 +997,7 @@
 
     async function checkHealth() {
       try {
-        const res = await fetch('/api/health');
-        const data = await res.json();
+        const data = await safeFetchJson('/api/health');
         if (data.ok && (data.hasGroq || data.hasOpenRouter)) {
           healthDot.className = 'dot ok';
           healthText.textContent = 'متصل وجاهز';
@@ -982,16 +1005,15 @@
           healthDot.className = 'dot warn';
           healthText.textContent = 'نقص في مفاتيح المحرك';
         }
-      } catch (_) {
+      } catch (err) {
         healthDot.className = 'dot warn';
-        healthText.textContent = 'تعذر الفحص';
+        healthText.textContent = `تعذر الفحص: ${err.message}`;
       }
     }
 
     async function loadPermissions() {
       try {
-        const res = await fetch('/api/permissions');
-        permissionsSchema = await res.json();
+        permissionsSchema = await safeFetchJson('/api/permissions');
         renderPermissions();
       } catch (_) {}
     }
@@ -1000,12 +1022,11 @@
       if (!session) return false;
       if (session.role === 'Owner') return true;
       try {
-        const res = await fetch('/api/rbac/check', {
+        const data = await safeFetchJson('/api/rbac/check', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ role: session.role, permission })
         });
-        const data = await res.json();
         return Boolean(data.allowed);
       } catch (_) {
         return false;
@@ -1033,11 +1054,9 @@
     async function loadLogsAndUsers(query = '') {
       if (!session?.token || !['Owner', 'Admin'].includes(session.role)) return;
       try {
-        const res = await fetch(`/api/admin/users?q=${encodeURIComponent(query)}`, {
-          headers: { Authorization: `Bearer ${session.token}` }
+        const data = await safeFetchJson(`/api/admin/users?q=${encodeURIComponent(query)}`, {
+          headers: buildAuthHeaders()
         });
-        if (!res.ok) return;
-        const data = await res.json();
 
         usersList.innerHTML = '';
         for (const u of (data.users || [])) {
@@ -1067,9 +1086,9 @@
 
         usersList.querySelectorAll('.role-select').forEach((sel) => {
           sel.addEventListener('change', async () => {
-            await fetch('/api/admin/set-role', {
+            await safeFetchJson('/api/admin/set-role', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
+              headers: buildAuthHeaders(),
               body: JSON.stringify({ userId: sel.dataset.uid, role: sel.value })
             });
             loadLogsAndUsers(userSearchInput.value.trim());
@@ -1117,7 +1136,7 @@
       loginError.textContent = '';
       loginBtn.disabled = true;
       try {
-        const res = await fetch('/api/auth/login', {
+        const data = await safeFetchJson('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1125,8 +1144,6 @@
             password: document.getElementById('passwordInput').value
           })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'بيانات الدخول غير صحيحة');
         saveSession(data);
         await enterApp();
       } catch (err) {
@@ -1141,7 +1158,7 @@
       registerError.textContent = '';
       registerBtn.disabled = true;
       try {
-        const res = await fetch('/api/auth/register', {
+        const data = await safeFetchJson('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1150,8 +1167,6 @@
             password: document.getElementById('regPassword').value
           })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'تعذر إنشاء الحساب');
         saveSession(data);
         await enterApp();
       } catch (err) {
@@ -1164,13 +1179,11 @@
     guestBtn.addEventListener('click', async () => {
       guestBtn.disabled = true;
       try {
-        const res = await fetch('/api/auth/login', {
+        const data = await safeFetchJson('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ guest: true })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'تعذر دخول الضيف');
         saveSession(data);
         await enterApp();
       } catch (err) {
@@ -1182,11 +1195,9 @@
 
     logoutBtn.addEventListener('click', async () => {
       try {
-        const headers = { 'Content-Type': 'application/json' };
-        if (session?.token) headers.Authorization = `Bearer ${session.token}`;
-        await fetch('/api/auth/logout', {
+        await safeFetchJson('/api/auth/logout', {
           method: 'POST',
-          headers,
+          headers: buildAuthHeaders(),
           body: JSON.stringify({ id: session?.id, username: session?.username, email: session?.email, role: session?.role })
         });
       } catch (_) {}
@@ -1277,18 +1288,13 @@
       showThinkingIndicator();
 
       try {
-        const headers = { 'Content-Type': 'application/json' };
-        if (session?.token) headers.Authorization = `Bearer ${session.token}`;
-
-        const res = await fetch('/api/chat', {
+        const data = await safeFetchJson('/api/chat', {
           method: 'POST',
-          headers,
+          headers: buildAuthHeaders(),
           body: JSON.stringify(payload),
           signal: activeAbortController.signal
         });
-        const data = await res.json();
         removeThinkingIndicator();
-        if (!res.ok) throw new Error(data.error || 'تعذر إتمام الطلب');
 
         history.push({ role: 'user', content: message }, { role: 'assistant', content: data.reply });
         await appendAssistantTyped(data.reply, true);
